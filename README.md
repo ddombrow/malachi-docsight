@@ -1,0 +1,50 @@
+# docsight
+
+Convert documents to Markdown for language models. A Go take on Microsoft's
+[markitdown](https://github.com/microsoft/markitdown): one static binary, no
+Python, usable as a CLI, an MCP server, or a Go library.
+
+| Format | What is kept |
+| --- | --- |
+| PDF | text laid out as pdfminer.six (and so markitdown) does, one paragraph per text box, ruled tables (cells drawn with lines) as Markdown tables, with `<!-- Page N -->` markers, headings marked where the type is clearly larger than the body, ligatures spelled out, and words hyphenated at line ends rejoined; encrypted files that open without a password, damaged files, CJK fonts |
+| Word (.docx) | headings, bold/italic/strikethrough, links, lists, tables, images (alt text and file), equations as LaTeX, comments, footnotes and endnotes as Markdown footnotes |
+| PowerPoint (.pptx) | slides in order, titles, text in reading order, tables, charts as data tables, image alt text, speaker notes |
+| Excel (.xlsx, .xls) | one table per sheet, shared strings, dates, booleans, formulas' values |
+| Outlook (.msg) | sender, recipients, date, subject, body (plain, or HTML as Markdown), attachments converted in turn |
+| EPUB | metadata, then chapters in spine order |
+| HTML | via html-to-markdown, with tables, charset detection, and embedded images elided; MediaWiki articles, YouTube watch pages and Bing results reduced to their content |
+| RSS / Atom | feed title, then each entry's title, link, date, author and content |
+| Jupyter (.ipynb) | markdown cells, code in the notebook's language, text outputs and errors |
+| ZIP | each file converted under its path, nested archives too, within size limits |
+| Images | size, and title, description, keywords, author, date, camera and GPS from EXIF, XMP and PNG text |
+| Audio / video | tags (title, artist, album…), duration, channels, sample rate, video size: MP3, M4A/MP4/MOV, WAV, FLAC |
+| CSV / TSV | a table |
+| JSON, XML, Markdown, text | passed through, decoded from legacy charsets (Shift-JIS, GBK, Windows-1252…) when not UTF-8 |
+
+markitdown's own test files and must/must-not vectors (`convert/testdata/markitdown`)
+are part of the test suite; every vector passes except the borderless
+sections of form PDFs, which markitdown guesses tables from and docsight
+leaves as text.
+
+## Use
+
+```sh
+go tool task build          # bin/docsight
+docsight report.docx        # print Markdown
+curl -s URL | docsight -    # read stdin
+docsight mcp                # MCP server over stdio
+docsight mcp -allow-fetch   # ...that may also fetch http(s) URLs
+```
+
+The MCP server has one tool, `convert_to_markdown`, with the same name and
+`uri` argument as markitdown-mcp. It takes a path or a `file:`, `data:` or
+`http(s):` URI, plus optional `offset`/`limit` to page through long
+documents (2000 lines or 50KB per call by default). The same document is
+converted only once while you page through it.
+
+## Not yet
+
+Borderless tables in PDFs (markitdown guesses these from word positions), OCR of
+scanned pages, image captions and speech transcription (which need a
+model or a cloud service: in a harness, the agent's own model can look at
+an image), legacy .doc and .ppt.

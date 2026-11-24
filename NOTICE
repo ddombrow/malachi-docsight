@@ -1,0 +1,18 @@
+docsight includes code and data from these projects:
+
+pdfminer.six (https://github.com/pdfminer/pdfminer.six)
+  pdf/layout, pdf/extract and pdf/font port its layout analysis, page
+  interpreter and font handling; pdf/testdata/pdfminer holds its sample
+  PDFs.
+  Copyright (c) 2004-2016 Yusuke Shinyama <yusuke at shinyama dot jp>
+  MIT License; see pdf/testdata/pdfminer/LICENSE.
+
+Adobe Glyph List For New Fonts, and Adobe Core 14 AFM font metrics
+  pdf/font/tables_gen.go, via pdfminer.six.
+  Copyright (c) 1997, 1998, 2002, 2007, 2010 Adobe Systems Incorporated.
+  BSD 3-Clause License.
+
+Adobe cmap-resources (https://github.com/adobe-type-tools/cmap-resources)
+  pdf/font/cmapdata, via pdfminer.six.
+  Copyright 1990-2019 Adobe. All rights reserved.
+  BSD 3-Clause License.

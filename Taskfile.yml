@@ -1,0 +1,71 @@
+# Run with: go tool task <name>   (task is pinned in go.mod)
+version: '3'
+
+vars:
+  BIN: bin/docsight
+  PREFIX: '{{.HOME}}/.local'
+  BINDIR: '{{.PREFIX}}/bin'
+  VERSION:
+    sh: git describe --tags --always --dirty 2>/dev/null || echo dev
+  LDFLAGS: -X main.Version={{.VERSION}}
+
+tasks:
+  default:
+    desc: List available tasks
+    cmds:
+      - '{{.TASK_EXE}} --list'
+    silent: true
+
+  build:
+    desc: Build bin/docsight, stamped with the git version
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - go build -trimpath -ldflags '{{.LDFLAGS}}' -o {{.BIN}} ./cmd/docsight
+
+  install:
+    desc: Install the binary into {{.BINDIR}} (override with PREFIX)
+    deps: [build]
+    cmds:
+      - mkdir -p {{.BINDIR}}
+      - install -m 0755 {{.BIN}} {{.BINDIR}}/docsight
+      - '{{.BINDIR}}/docsight -version'
+
+  test:
+    desc: Run the test suite with the race detector
+    cmds:
+      - go test -race ./...
+
+  goldens:
+    desc: Re-record pdfminer and pdfplumber goldens for pdf/testdata (VENV names a venv with pdfplumber 0.11.11)
+    vars:
+      VENV: '{{.VENV | default "venv"}}'
+    cmds:
+      - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfminer.py --force --jobs=8'
+      - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfplumber.py pdf/testdata/pdfminer --force --jobs=8'
+
+  tables:
+    desc: Regenerate the font tables and CJK CMaps from pdfminer.six (VENV as for goldens)
+    vars:
+      VENV: '{{.VENV | default "venv"}}'
+    cmds:
+      - '{{.VENV}}/bin/python -I pdf/font/gen_tables.py'
+      - '{{.VENV}}/bin/python -I pdf/font/gen_cmaps.py'
+
+  pdfjs:
+    desc: Check extraction against the pdf.js corpus in DIR (fetched and recorded if missing)
+    requires:
+      vars: [DIR]
+    vars:
+      VENV: '{{.VENV | default "venv"}}'
+    cmds:
+      - test -f {{.DIR}}/PDFJS_COMMIT || pdf/testdata/fetch_pdfjs.sh {{.DIR}}
+      - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfminer.py {{.DIR}} --jobs=8 --timeout=120'
+      - DOCSIGHT_PDF_CORPUS={{.DIR}} go test -count=1 -timeout 30m ./pdf/...
+
+  lint:
+    desc: Check formatting and run go vet
+    cmds:
+      - cmd: test -z "$(gofmt -l .)" || (echo "gofmt needed:"; gofmt -l .; exit 1)
+        silent: true
+      - go vet ./...
