@@ -22,9 +22,9 @@ Python, usable as a CLI, an MCP server, or a Go library.
 | JSON, XML, Markdown, text | passed through, decoded from legacy charsets (Shift-JIS, GBK, Windows-1252…) when not UTF-8 |
 
 markitdown's own test files and must/must-not vectors (`convert/testdata/markitdown`)
-are part of the test suite; every vector passes except the borderless
-sections of form PDFs, which markitdown guesses tables from and docsight
-leaves as text.
+are part of the test suite, and every one passes. Left out are the vectors
+for markitdown's borderless form-table heuristic, which on real documents
+mostly made tables of prose (see `convert/testdata/markitdown/SOURCE`).
 
 ## Use
 

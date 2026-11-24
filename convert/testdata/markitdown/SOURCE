@@ -1,1 +1,8 @@
 markitdown ed178952a6672abdfd35b5f9e76a80b6cefc086e
+
+Kept: the files the tests read. Left out: the vectors and fixtures for
+markitdown's borderless form-table heuristic (pdf_cleanup_form/mixed and
+the receipt, invoice and report PDFs). Evaluated on the pdf.js,
+pdfplumber and system-manual corpora, it classed 10% of documents as
+forms and produced 4,917 tables, about one in twelve real; docsight
+renders only ruled tables instead.

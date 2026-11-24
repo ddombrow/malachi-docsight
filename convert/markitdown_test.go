@@ -38,16 +38,6 @@ var equivalents = map[string]struct{ ours, why string }{
 		"![This phrase of the caption is Human-written.](image2.jpg)", "image reference: media file name"},
 }
 
-// skipped lists vectors docsight does not try to meet, and why.
-var skipped = map[string]string{
-	// docsight renders ruled tables (this form's header sections are, so
-	// "| Customer Information |" is there), but not the form's borderless
-	// key/value sections, which markitdown lays out as tables by guessing
-	// columns from word positions. Its "| GRAND TOTAL" row is one.
-	"pdf_cleanup_form.pdf":  "borderless form sections are text, by design",
-	"pdf_cleanup_mixed.pdf": "borderless form sections are text, by design",
-}
-
 func TestMarkitdownVectors(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(markitdownDir, "vectors.json"))
 	if err != nil {
@@ -59,9 +49,6 @@ func TestMarkitdownVectors(t *testing.T) {
 	}
 	for _, v := range vs.General {
 		t.Run(v.Filename, func(t *testing.T) {
-			if why, ok := skipped[v.Filename]; ok {
-				t.Skip(why)
-			}
 			data, err := os.ReadFile(filepath.Join(markitdownDir, v.Filename))
 			if err != nil {
 				t.Fatal(err)
