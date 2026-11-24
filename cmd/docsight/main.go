@@ -46,6 +46,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	}
 	allowFetch := fs.Bool("allow-fetch", false, "allow fetching http and https URLs")
 	version := fs.Bool("version", false, "print the version and exit")
+	password := fs.String("password", "", "password for an encrypted PDF")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -79,6 +80,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		}
 		defer doc.Close()
 	}
+	doc.Input.Password = *password
 	res, err := convert.Convert(ctx, doc.Input)
 	if err != nil {
 		return err

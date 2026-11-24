@@ -526,3 +526,29 @@ var ytInitialPlayerResponse = {"videoDetails":{"title":"How PDFs Work","author":
 		t.Error("non-YouTube URL treated as YouTube")
 	}
 }
+
+func TestPDFPasswords(t *testing.T) {
+	data, err := os.ReadFile("../pdf/testdata/pdfminer/encryption/aes-256-r6.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	try := func(pw string) (Result, error) {
+		return Convert(context.Background(), Input{Name: "x.pdf", Password: pw, Reader: bytes.NewReader(data), Size: int64(len(data))})
+	}
+	if _, err := try(""); !errors.Is(err, ErrPasswordRequired) {
+		t.Errorf("no password: %v, want ErrPasswordRequired", err)
+	}
+	if _, err := try("guess"); !errors.Is(err, ErrWrongPassword) {
+		t.Errorf("wrong password: %v, want ErrWrongPassword", err)
+	}
+	for _, pw := range []string{"usersecret", "ownersecret"} { // user or owner password
+		if res, err := try(pw); err != nil || !strings.Contains(res.Markdown, "Hello World") {
+			t.Errorf("%s: %v %q", pw, err, res.Markdown)
+		}
+	}
+	// A PDF that only restricts permissions opens without one.
+	open, _ := os.ReadFile("../pdf/testdata/pdfminer/encryption/encrypted_doc_no_id.pdf")
+	if _, err := Convert(context.Background(), Input{Name: "y.pdf", Reader: bytes.NewReader(open), Size: int64(len(open))}); errors.Is(err, ErrPasswordRequired) {
+		t.Error("permissions-only PDF asked for a password")
+	}
+}

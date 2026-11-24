@@ -15,9 +15,12 @@ import (
 // order and spacing match markitdown, and renders each text box as a
 // paragraph under a marker for its page.
 func convertPDF(ctx context.Context, in Input) (Result, error) {
-	doc, err := pdf.Open(in.Reader, in.Size, "")
+	doc, err := pdf.Open(in.Reader, in.Size, in.Password)
 	if errors.Is(err, pdf.ErrPassword) {
-		return Result{}, fmt.Errorf("pdf: encrypted, and needs a password to open")
+		if in.Password == "" {
+			return Result{}, fmt.Errorf("pdf: %w", ErrPasswordRequired)
+		}
+		return Result{}, fmt.Errorf("pdf: %w", ErrWrongPassword)
 	}
 	if err != nil {
 		return Result{}, err

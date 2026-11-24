@@ -34,6 +34,7 @@ docsight report.docx        # print Markdown
 curl -s URL | docsight -    # read stdin
 docsight mcp                # MCP server over stdio
 docsight mcp -allow-fetch   # ...that may also fetch http(s) URLs
+docsight -password PW f.pdf # an encrypted PDF that needs a password
 ```
 
 The MCP server has one tool, `convert_to_markdown`, with the same name and
@@ -41,6 +42,12 @@ The MCP server has one tool, `convert_to_markdown`, with the same name and
 `http(s):` URI, plus optional `offset`/`limit` to page through long
 documents (2000 lines or 50KB per call by default). The same document is
 converted only once while you page through it.
+
+An encrypted PDF that needs a password (most open without one) reports so,
+and the model is told to ask you for it and call again with `password`.
+The password passes through the model and its session, so treat it as
+shared; after three wrong ones for a document, docsight stops trying, so a
+model cannot guess its way in.
 
 ## Not yet
 

@@ -21,6 +21,14 @@ var ErrUnsupported = errors.New("unsupported format")
 // such as a PDF of scanned pages.
 var ErrNoText = errors.New("no text found")
 
+// ErrPasswordRequired is returned, wrapped, for an encrypted document that
+// does not open without a password; ErrWrongPassword when the password
+// given does not open it either.
+var (
+	ErrPasswordRequired = errors.New("encrypted, and needs a password to open")
+	ErrWrongPassword    = errors.New("wrong password")
+)
+
 // Input is a document to convert.
 type Input struct {
 	// Name is the document's file name, path or URL. Only its extension is
@@ -29,6 +37,8 @@ type Input struct {
 	// MIME is the document's media type when the caller knows it, such as an
 	// HTTP Content-Type. Parameters are ignored. It may be empty.
 	MIME string
+	// Password opens an encrypted document (a PDF); most open without one.
+	Password string
 	// Reader reads the document, which is Size bytes long.
 	Reader io.ReaderAt
 	Size   int64

@@ -4,6 +4,9 @@ package server
 import (
 	"container/list"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -30,7 +33,14 @@ type Args struct {
 	URI    string `json:"uri" jsonschema:"the document: a file path, or a file:, data:, http: or https: URI"`
 	Offset int    `json:"offset,omitempty" jsonschema:"line of the converted Markdown to start from (1-based)"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"maximum number of lines to return"`
+	// Password is for an encrypted PDF. It passes through the model, so it
+	// is only ever one the user typed.
+	Password string `json:"password,omitempty" jsonschema:"password for an encrypted PDF, only one the user has given you; never guess one"`
 }
+
+// maxWrongPasswords is how many wrong passwords one document may be tried
+// with before docsight stops trying, so a model cannot guess its way in.
+const maxWrongPasswords = 3
 
 // New returns an MCP server with the convert_to_markdown tool.
 func New(opts Options) *mcp.Server {
@@ -45,7 +55,7 @@ func New(opts Options) *mcp.Server {
 		version = "dev"
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "docsight", Version: version}, nil)
-	h := &handler{opts: opts, cache: newCache(8)}
+	h := &handler{opts: opts, cache: newCache(8), wrong: map[string]int{}}
 	fetch := "http(s) URLs are disabled on this server"
 	if opts.Source.AllowFetch {
 		fetch = "http(s) URLs are fetched"
@@ -57,7 +67,8 @@ func New(opts Options) *mcp.Server {
 			"RSS/Atom feeds, Jupyter notebooks, CSV/TSV, JSON, XML, text in any common charset, ZIP archives (each file converted), "+
 			"and the metadata of images (EXIF/XMP) and audio/video (tags, duration). Pass a file path, or a file:, data: "+
 			"or http(s) URI (%s). Output is cut to %d lines or %dKB, whichever comes first; use offset/limit to page "+
-			"through a long document, continuing with offset until complete. Page and slide boundaries are marked with HTML comments.",
+			"through a long document, continuing with offset until complete. Page and slide boundaries are marked with HTML comments. "+
+			"An encrypted PDF that needs a password reports so: ask the user for it and call again with password; never guess one.",
 			fetch, opts.MaxLines, opts.MaxBytes>>10),
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &opts.Source.AllowFetch},
 	}, h.convert)
@@ -67,10 +78,13 @@ func New(opts Options) *mcp.Server {
 type handler struct {
 	opts  Options
 	cache *cache
+
+	mu    sync.Mutex
+	wrong map[string]int // wrong passwords tried, by document
 }
 
 func (h *handler) convert(ctx context.Context, _ *mcp.CallToolRequest, args Args) (*mcp.CallToolResult, any, error) {
-	md, err := h.markdown(ctx, args.URI)
+	md, err := h.markdown(ctx, args.URI, args.Password)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -83,20 +97,49 @@ func (h *handler) convert(ctx context.Context, _ *mcp.CallToolRequest, args Args
 
 // markdown converts uri, reusing the last conversion of an unchanged
 // document so paging through one converts it only once.
-func (h *handler) markdown(ctx context.Context, uri string) (string, error) {
+func (h *handler) markdown(ctx context.Context, uri, password string) (string, error) {
 	doc, err := source.Open(ctx, uri, h.opts.Source)
 	if err != nil {
 		return "", err
 	}
 	defer doc.Close()
-	if md, ok := h.cache.get(doc.Key); ok {
+	id := doc.Key
+	if id == "" {
+		id = uri // a data: URI is its own identity
+	}
+	key := doc.Key
+	if key != "" && password != "" {
+		// A decrypted conversion is only served to a call with the same
+		// password; the password itself is not kept.
+		sum := sha256.Sum256([]byte(password))
+		key += "\x00" + hex.EncodeToString(sum[:])
+	}
+	if md, ok := h.cache.get(key); ok {
 		return md, nil
 	}
+	if password != "" {
+		h.mu.Lock()
+		n := h.wrong[id]
+		h.mu.Unlock()
+		if n >= maxWrongPasswords {
+			return "", fmt.Errorf("convert %s: %d wrong passwords already; not trying more. Ask the user to check the password, or to remove it (for instance with qpdf --decrypt)", uri, n)
+		}
+	}
+	doc.Input.Password = password
 	res, err := convert.Convert(ctx, doc.Input)
-	if err != nil {
+	switch {
+	case errors.Is(err, convert.ErrWrongPassword):
+		h.mu.Lock()
+		h.wrong[id]++
+		n := h.wrong[id]
+		h.mu.Unlock()
+		return "", fmt.Errorf("convert %s: wrong password (%d of %d attempts). Ask the user for the right one; do not guess", uri, n, maxWrongPasswords)
+	case errors.Is(err, convert.ErrPasswordRequired):
+		return "", fmt.Errorf("convert %s: this PDF is encrypted and needs a password. Ask the user for it, then call again with password", uri)
+	case err != nil:
 		return "", fmt.Errorf("convert %s: %w", uri, err)
 	}
-	h.cache.put(doc.Key, res.Markdown)
+	h.cache.put(key, res.Markdown)
 	return res.Markdown, nil
 }
 

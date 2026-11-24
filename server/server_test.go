@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,7 +57,7 @@ func connect(t *testing.T, opts Options) *mcp.ClientSession {
 	return cs
 }
 
-func call(t *testing.T, cs *mcp.ClientSession, args map[string]any) (string, bool) {
+func callTool(t *testing.T, cs *mcp.ClientSession, args map[string]any) (string, bool) {
 	t.Helper()
 	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: ToolName, Arguments: args})
 	if err != nil {
@@ -89,18 +90,18 @@ func TestServer(t *testing.T) {
 		t.Fatalf("tools = %+v", tools.Tools)
 	}
 
-	text, isErr := call(t, cs, map[string]any{"uri": path})
+	text, isErr := callTool(t, cs, map[string]any{"uri": path})
 	if isErr || !strings.HasPrefix(text, "| n | sq |\n| --- | --- |\n") ||
 		!strings.HasSuffix(text, "[Showing lines 1-5 of 12. Use offset=6 to continue.]") {
 		t.Fatalf("first page (error %v):\n%s", isErr, text)
 	}
-	text, _ = call(t, cs, map[string]any{"uri": "file://" + path, "offset": 11})
+	text, _ = callTool(t, cs, map[string]any{"uri": "file://" + path, "offset": 11})
 	if text != "| xxxxxxxx | y |\n| xxxxxxxxx | y |" {
 		t.Fatalf("last page:\n%s", text)
 	}
 
 	data := "data:text/html;base64," + base64.StdEncoding.EncodeToString([]byte("<h1>Hi</h1>"))
-	if text, isErr = call(t, cs, map[string]any{"uri": data}); isErr || text != "# Hi" {
+	if text, isErr = callTool(t, cs, map[string]any{"uri": data}); isErr || text != "# Hi" {
 		t.Fatalf("data URI (error %v): %q", isErr, text)
 	}
 
@@ -109,7 +110,7 @@ func TestServer(t *testing.T) {
 		filepath.Join(dir, "missing"):          "no such file",
 		"data:application/octet-stream,%00%01": "unsupported format",
 	} {
-		text, isErr := call(t, cs, map[string]any{"uri": uri})
+		text, isErr := callTool(t, cs, map[string]any{"uri": uri})
 		if !isErr || !strings.Contains(text, want) {
 			t.Errorf("%s: error %v, text %q; want an error containing %q", uri, isErr, text, want)
 		}
@@ -123,8 +124,48 @@ func TestCacheSeesChanges(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if text, _ := call(t, cs, map[string]any{"uri": path}); text != body {
+		if text, _ := callTool(t, cs, map[string]any{"uri": path}); text != body {
 			t.Fatalf("got %q, want %q", text, body)
 		}
+	}
+}
+
+func TestPasswords(t *testing.T) {
+	src, err := os.ReadFile("../pdf/testdata/pdfminer/encryption/rc4-128.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.pdf"), filepath.Join(dir, "b.pdf")
+	os.WriteFile(a, src, 0o644)
+	os.WriteFile(b, src, 0o644)
+	cs := connect(t, Options{})
+	call := func(path, pw string) (string, bool) {
+		args := map[string]any{"uri": path}
+		if pw != "" {
+			args["password"] = pw
+		}
+		return callTool(t, cs, args)
+	}
+	if text, isErr := call(a, ""); !isErr || !strings.Contains(text, "needs a password. Ask the user") {
+		t.Errorf("no password: %v %q", isErr, text)
+	}
+	for i := 1; i <= 3; i++ {
+		text, isErr := call(a, fmt.Sprintf("guess%d", i))
+		if !isErr || !strings.Contains(text, fmt.Sprintf("wrong password (%d of 3 attempts)", i)) {
+			t.Errorf("guess %d: %v %q", i, isErr, text)
+		}
+	}
+	// After three wrong passwords, even the right one is not tried.
+	if text, isErr := call(a, "foo"); !isErr || !strings.Contains(text, "3 wrong passwords already") {
+		t.Errorf("after 3 guesses: %v %q", isErr, text)
+	}
+	// Another document is unaffected, and opens with the right password.
+	if text, isErr := call(b, "foo"); isErr || !strings.Contains(text, "Secret!") {
+		t.Errorf("right password: %v %q", isErr, text)
+	}
+	// The decrypted text is not served to a call without the password.
+	if _, isErr := call(b, ""); !isErr {
+		t.Error("decrypted conversion served without the password")
 	}
 }
