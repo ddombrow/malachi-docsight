@@ -1,1 +1,22 @@
+# Build output
 bin/
+
+# Go test and profiling output
+*.test
+*.out
+*.prof
+coverage.*
+
+# The Python venv the golden generators run in (see pdf/README.md), and
+# their caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Local secrets and editor/OS clutter
+.env
+.idea/
+.vscode/
+*.swp
+.DS_Store

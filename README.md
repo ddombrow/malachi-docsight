@@ -55,3 +55,9 @@ Borderless tables in PDFs (markitdown guesses these from word positions), OCR of
 scanned pages, image captions and speech transcription (which need a
 model or a cloud service: in a harness, the agent's own model can look at
 an image), legacy .doc and .ppt.
+
+## License
+
+MIT; see `LICENSE`. docsight includes code ported from pdfminer.six and
+pdfplumber, test files from MarkItDown, and Adobe font data, under their
+own MIT and BSD licenses: see `NOTICE`.
