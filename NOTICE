@@ -18,6 +18,12 @@ MarkItDown (https://github.com/microsoft/markitdown)
   Copyright (c) Microsoft Corporation.
   MIT License; see convert/testdata/markitdown/LICENSE.
 
+Apache POI (https://poi.apache.org/)
+  convert/testdata/poi holds test files from its test-data, for the Word
+  and PowerPoint 97-2003 converters.
+  Copyright 2003-2026 The Apache Software Foundation.
+  Apache License 2.0; see convert/testdata/poi/LICENSE and NOTICE.
+
 Adobe Glyph List For New Fonts, and Adobe Core 14 AFM font metrics
   pdf/font/tables_gen.go, via pdfminer.six.
   Copyright (c) 1997, 1998, 2002, 2007, 2010 Adobe Systems Incorporated.

@@ -11,7 +11,7 @@ lives here so the malachi harness doesn't carry it.
 convert/      the library: Detect picks a format (MIME, then extension, then
               content), Convert dispatches to one converter per format.
               Imports pdf/... and internal/cfb only.
-internal/cfb  Compound File Binary (OLE2) reader, under .xls and .msg.
+internal/cfb  Compound File Binary (OLE2) reader, under .doc, .ppt, .xls and .msg.
 pdf/...       PDF text extraction, a port of pdfminer.six (see pdf/README.md):
               pdf (syntax), pdf/font, pdf/extract (interpreter), pdf/layout,
               pdf/table (ruled tables, a port of pdfplumber's TableFinder).
@@ -45,7 +45,9 @@ cmd/docsight  `docsight FILE|URI|-` prints Markdown; `docsight mcp` serves stdio
   The exceptions are real files whose structure code can't reasonably
   build: `convert/testdata/markitdown` (markitdown's test files and
   must/must-not vectors, the bar for format support; a style-only
-  difference is listed in `equivalents` with its reason), generated
+  difference is listed in `equivalents` with its reason), Apache POI's
+  `.doc` and `.ppt` files with POI's expectations (`convert/testdata/poi`;
+  the full POI corpus via `DOCSIGHT_POI_CORPUS`), generated
   fixtures with their scripts in `convert/testdata/gen`, and PDF:
   `pdf/testdata/pdfminer` holds real sample files
   with goldens recorded by pdfminer.six (`gen_pdfminer.py`). Extraction

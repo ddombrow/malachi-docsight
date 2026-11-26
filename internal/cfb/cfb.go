@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"unicode/utf16"
 )
 
@@ -256,10 +257,11 @@ func (f *File) Root() *Entry { return f.entries[0] }
 // Children lists a storage's entries.
 func (e *Entry) Children() []*Entry { return e.children }
 
-// Child returns the named child, or nil.
+// Child returns the named child, or nil. Names compare without regard to
+// case, as [MS-CFB] 2.6.4 has them compared.
 func (e *Entry) Child(name string) *Entry {
 	for _, c := range e.children {
-		if c.Name == name {
+		if strings.EqualFold(c.Name, name) {
 			return c
 		}
 	}

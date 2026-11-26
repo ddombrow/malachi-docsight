@@ -14,7 +14,7 @@ import (
 // panic into a "malformed document" error so a bad file cannot crash the
 // server, which would also hide parser bugs; here such an error fails.
 func FuzzConvert(f *testing.F) {
-	for _, dir := range []string{"testdata", "testdata/markitdown"} {
+	for _, dir := range []string{"testdata", "testdata/markitdown", "testdata/poi"} {
 		files, _ := filepath.Glob(filepath.Join(dir, "*"))
 		for _, path := range files {
 			if data, err := os.ReadFile(path); err == nil && len(data) < 2<<20 {

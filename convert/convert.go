@@ -78,6 +78,8 @@ func init() {
 		mimeZip:   convertZip,
 		mimeMSG:   convertMSG,
 		mimeXLS:   convertXLS,
+		mimeDOC:   convertDOC,
+		mimePPT:   convertPPT,
 	}
 }
 
@@ -125,7 +127,9 @@ func Convert(ctx context.Context, in Input) (res Result, err error) {
 		return Result{}, err
 	}
 	res.MIME = mime
-	res.Markdown = strings.TrimSpace(res.Markdown) + "\n"
+	// Whatever a format holds, the Markdown is UTF-8.
+	res.Markdown = strings.ToValidUTF8(strings.TrimSpace(res.Markdown), "\uFFFD") + "\n"
+	res.Title = strings.ToValidUTF8(res.Title, "\uFFFD")
 	if strings.TrimSpace(res.Markdown) == "" {
 		return Result{}, fmt.Errorf("%w in %s", ErrNoText, mime)
 	}

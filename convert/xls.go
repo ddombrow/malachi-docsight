@@ -59,9 +59,15 @@ func convertXLS(ctx context.Context, in Input) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	stream := f.Root().Child("Workbook")
+	return xlsFromStorage(ctx, f.Root())
+}
+
+// xlsFromStorage converts a workbook held in a storage: a file's root, or
+// an object embedded in another document (a chart's data, a pasted sheet).
+func xlsFromStorage(ctx context.Context, root *cfb.Entry) (Result, error) {
+	stream := root.Child("Workbook")
 	if stream == nil {
-		stream = f.Root().Child("Book")
+		stream = root.Child("Book")
 	}
 	if stream == nil {
 		return Result{}, errors.New("xls: no Workbook stream")

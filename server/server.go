@@ -62,7 +62,7 @@ func New(opts Options) *mcp.Server {
 	}
 	mcp.AddTool(s, &mcp.Tool{
 		Name: ToolName,
-		Description: fmt.Sprintf("Convert a document to Markdown: PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx, .xls), "+
+		Description: fmt.Sprintf("Convert a document to Markdown: PDF, Word (.docx, .doc), PowerPoint (.pptx, .ppt), Excel (.xlsx, .xls), "+
 			"Outlook email (.msg, with attachments), EPUB, HTML (with Wikipedia, YouTube and Bing pages reduced to their content), "+
 			"RSS/Atom feeds, Jupyter notebooks, CSV/TSV, JSON, XML, text in any common charset, ZIP archives (each file converted), "+
 			"and the metadata of images (EXIF/XMP) and audio/video (tags, duration). Pass a file path, or a file:, data: "+

@@ -9,6 +9,8 @@ Python, usable as a CLI, an MCP server, or a Go library.
 | PDF | text laid out as pdfminer.six (and so markitdown) does, one paragraph per text box, ruled tables (cells drawn with lines) as Markdown tables, with `<!-- Page N -->` markers, headings marked where the type is clearly larger than the body, ligatures spelled out, and words hyphenated at line ends rejoined; encrypted files that open without a password, damaged files, CJK fonts |
 | Word (.docx) | headings, bold/italic/strikethrough, links, lists, tables, images (alt text and file), equations as LaTeX, comments, footnotes and endnotes as Markdown footnotes |
 | PowerPoint (.pptx) | slides in order, titles, text in reading order, tables, charts as data tables, image alt text, speaker notes |
+| Word 97-2003 (.doc) | headings, bold/italic, links, lists, tables, footnotes, endnotes and comments; embedded documents and sheets converted in place |
+| PowerPoint 97-2003 (.ppt) | slides in order, titles, text in reading order, speaker notes; embedded documents and sheets converted in place |
 | Excel (.xlsx, .xls) | one table per sheet, shared strings, dates, booleans, formulas' values |
 | Outlook (.msg) | sender, recipients, date, subject, body (plain, or HTML as Markdown), attachments converted in turn |
 | EPUB | metadata, then chapters in spine order |
@@ -54,7 +56,8 @@ model cannot guess its way in.
 Borderless tables in PDFs (markitdown guesses these from word positions), OCR of
 scanned pages, image captions and speech transcription (which need a
 model or a cloud service: in a harness, the agent's own model can look at
-an image), legacy .doc and .ppt.
+an image), password-protected Office 97-2003 files, and Word 6/95 and
+PowerPoint 95 and earlier.
 
 ## License
 

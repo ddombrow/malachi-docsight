@@ -176,7 +176,7 @@ func sniffCFB(in Input) string {
 		return mimeXLS
 	case root.Child("WordDocument") != nil:
 		return mimeDOC
-	case root.Child("PowerPoint Document") != nil:
+	case root.Child("PowerPoint Document") != nil, root.Child("PP40") != nil:
 		return mimePPT
 	}
 	return mimeCFB
