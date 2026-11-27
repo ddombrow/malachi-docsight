@@ -61,3 +61,9 @@ cmd/docsight  `docsight FILE|URI|-` prints Markdown; `docsight mcp` serves stdio
   (`go test ./convert -run '^$' -fuzz FuzzConvert -fuzztime 2m`) after
   touching a parser.
 - Run `go tool task lint test` before committing. Keep commits atomic.
+- CI (`.github/workflows/ci.yml`) runs lint, tests, a minute of fuzzing
+  and `go tool task dist` on every push to main and every pull request.
+  To release, write the notes as an annotated tag's message
+  (`git tag -a vX.Y.Z -F notes.md`) and push the tag:
+  `.github/workflows/release.yml` tests it, builds the archives with
+  `go tool task dist`, and publishes them.

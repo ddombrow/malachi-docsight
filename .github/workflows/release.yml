@@ -1,0 +1,40 @@
+name: Release
+
+# Pushing a tag v* tests it, builds the archives, and publishes them. The
+# release notes are the annotated tag's message (git tag -a vX.Y.Z -F
+# notes.md). If the release already exists, its assets are replaced.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags, for the version stamp and the notes
+      - run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Lint and test
+        run: go tool task lint test
+      - name: Build archives
+        run: go tool task dist
+      - name: Check the version stamp
+        run: |
+          tar -xzf "dist/docsight_${GITHUB_REF_NAME}_linux_amd64.tar.gz" -C "$RUNNER_TEMP"
+          test "$("$RUNNER_TEMP/docsight_${GITHUB_REF_NAME}_linux_amd64/docsight" -version)" = "docsight ${GITHUB_REF_NAME}"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.zip dist/SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" --title "docsight $GITHUB_REF_NAME" --notes-from-tag dist/*.tar.gz dist/*.zip dist/SHA256SUMS
+          fi

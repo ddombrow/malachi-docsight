@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Lint and test
+        run: go tool task lint test
+      - name: Fuzz the converters briefly
+        run: go test ./convert -run '^$' -fuzz FuzzConvert -fuzztime 60s
+      - name: Build for every release platform
+        run: go tool task dist

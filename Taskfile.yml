@@ -31,6 +31,26 @@ tasks:
       - install -m 0755 {{.BIN}} {{.BINDIR}}/docsight
       - '{{.BINDIR}}/docsight -version'
 
+  dist:
+    desc: Build release archives for each platform, with SHA256SUMS, into dist/
+    env:
+      CGO_ENABLED: "0"
+    cmds:
+      - rm -rf dist && mkdir -p dist
+      - |
+        set -e
+        for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+          os=${target%/*}; arch=${target#*/}; ext=""
+          [ "$os" = windows ] && ext=.exe
+          name=docsight_{{.VERSION}}_${os}_${arch}
+          mkdir -p dist/$name
+          GOOS=$os GOARCH=$arch go build -trimpath -ldflags '-s -w {{.LDFLAGS}}' -o dist/$name/docsight$ext ./cmd/docsight
+          cp LICENSE NOTICE README.md dist/$name/
+          if [ "$os" = windows ]; then (cd dist && zip -qr $name.zip $name); else tar -C dist -czf dist/$name.tar.gz $name; fi
+          rm -r dist/$name
+        done
+        cd dist && sha256sum *.tar.gz *.zip > SHA256SUMS
+
   test:
     desc: Run the test suite with the race detector
     cmds:

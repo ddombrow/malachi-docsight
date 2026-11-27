@@ -1,5 +1,6 @@
 # Build output
 bin/
+dist/
 
 # Go test and profiling output
 *.test
