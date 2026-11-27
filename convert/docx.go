@@ -107,12 +107,49 @@ func (d *docx) blocks(ctx context.Context, n *node, out *[]docxBlock) {
 			if blk, ok := d.paragraph(c); ok {
 				*out = append(*out, blk)
 			}
+			d.textBoxes(ctx, c, out)
 		case "tbl":
-			*out = append(*out, docxBlock{text: d.table(c)})
+			*out = append(*out, docxBlock{text: strings.TrimRight(d.table(c), "\n")})
+			d.textBoxes(ctx, c, out)
 		case "sdt":
 			d.blocks(ctx, c.child("sdtContent"), out)
 		case "customXml", "ins", "smartTag":
 			d.blocks(ctx, c, out)
+		}
+	}
+}
+
+// allOutsideFallback finds the named descendants of n, except in an
+// mc:Fallback, which repeats its mc:Choice for older readers.
+func allOutsideFallback(n *node, name string) []*node {
+	var out []*node
+	var walk func(*node)
+	walk = func(m *node) {
+		for _, c := range m.kids() {
+			switch c.name {
+			case "Fallback":
+			case name:
+				out = append(out, c)
+			default:
+				walk(c)
+			}
+		}
+	}
+	walk(n)
+	return out
+}
+
+// textBoxes renders the text boxes drawn in a paragraph or table, after
+// it. A drawing often comes twice, as DrawingML and as a VML fallback for
+// older readers: the fallback is skipped, so each box is read once.
+func (d *docx) textBoxes(ctx context.Context, n *node, out *[]docxBlock) {
+	for _, c := range n.kids() {
+		switch c.name {
+		case "Fallback":
+		case "txbxContent":
+			d.blocks(ctx, c, out)
+		default:
+			d.textBoxes(ctx, c, out)
 		}
 	}
 }
@@ -273,7 +310,11 @@ func (d *docx) cite(kind, id string) string {
 // Markdown images: their alt text, and the media file they show.
 func (d *docx) images(r *node) []string {
 	var out []string
-	for _, dr := range r.all("drawing") {
+	for _, dr := range allOutsideFallback(r, "drawing") {
+		blips := dr.all("blip")
+		if len(blips) == 0 {
+			continue // a shape or text box, not a picture
+		}
 		alt := ""
 		if pr := dr.all("docPr"); len(pr) > 0 {
 			alt = pr[0].attr("descr")
@@ -282,14 +323,12 @@ func (d *docx) images(r *node) []string {
 			}
 		}
 		target := ""
-		if blips := dr.all("blip"); len(blips) > 0 {
-			if rel, ok := d.rels[blips[0].attr("embed")]; ok {
-				target = path.Base(rel.target)
-			}
+		if rel, ok := d.rels[blips[0].attr("embed")]; ok {
+			target = path.Base(rel.target)
 		}
 		out = append(out, mdImage(alt, target))
 	}
-	for _, im := range r.all("imagedata") {
+	for _, im := range allOutsideFallback(r, "imagedata") {
 		target := ""
 		if rel, ok := d.rels[im.rid()]; ok {
 			target = path.Base(rel.target)
@@ -327,6 +366,9 @@ func (d *docx) run(r *node, link string, plain bool) span {
 		}
 	}
 	s.text = b.String()
+	if on(rpr.child("caps")) { // shown in capitals, whatever was typed
+		s.text = strings.ToUpper(s.text)
+	}
 	return s
 }
 

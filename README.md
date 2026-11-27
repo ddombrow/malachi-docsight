@@ -7,9 +7,9 @@ Python, usable as a CLI, an MCP server, or a Go library.
 | Format | What is kept |
 | --- | --- |
 | PDF | text laid out as pdfminer.six (and so markitdown) does, one paragraph per text box, ruled tables (cells drawn with lines) as Markdown tables, with `<!-- Page N -->` markers, headings marked where the type is clearly larger than the body, ligatures spelled out, and words hyphenated at line ends rejoined; encrypted files that open without a password, damaged files, CJK fonts |
-| Word (.docx) | headings, bold/italic/strikethrough, links, lists, tables, images (alt text and file), equations as LaTeX, comments, footnotes and endnotes as Markdown footnotes |
+| Word (.docx) | headings, bold/italic/strikethrough, links, lists, tables, images (alt text and file), equations as LaTeX, comments, footnotes and endnotes as Markdown footnotes, text boxes |
 | PowerPoint (.pptx) | slides in order, titles, text in reading order, tables, charts as data tables, image alt text, speaker notes |
-| Word 97-2003 (.doc) | headings, bold/italic, links, lists, tables, footnotes, endnotes and comments; embedded documents and sheets converted in place |
+| Word 97-2003 (.doc) | headings, bold/italic, links, lists, tables, footnotes, endnotes and comments; text boxes; embedded documents and sheets converted in place |
 | PowerPoint 97-2003 (.ppt) | slides in order, titles, text in reading order, speaker notes; embedded documents and sheets converted in place |
 | Excel (.xlsx, .xls) | one table per sheet, shared strings, dates, booleans, formulas' values |
 | Outlook (.msg) | sender, recipients, date, subject, body (plain, or HTML as Markdown), attachments converted in turn |

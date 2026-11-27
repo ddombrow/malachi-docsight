@@ -38,8 +38,10 @@ const (
 	fibPlcfBtePapx = 13
 	fibClx         = 33
 	fibAtnOwners   = 36
+	fibPlcSpaMom   = 40 // floating shapes' anchors in the main text
 	fibPlcfendRef  = 46
 	fibPlcfendTxt  = 47
+	fibPlcftxbxTxt = 56 // text box stories
 )
 
 type wordDoc struct {
@@ -422,7 +424,7 @@ func (w *wordDoc) paragraphs(from, to int, nt *notes) []wordPara {
 	fmts := w.charFormats(from, to)
 	var paras []wordPara
 	var cur []span
-	var objects []int
+	var objects, shapes []int
 	add := func(s string, cf charFormat) {
 		if cf.caps {
 			s = strings.ToUpper(s)
@@ -434,8 +436,8 @@ func (w *wordDoc) paragraphs(from, to int, nt *notes) []wordPara {
 		cur = append(cur, span{text: s, bold: cf.bold, italic: cf.italic})
 	}
 	end := func(cp int, cell bool) {
-		paras = append(paras, wordPara{spans: cur, endCP: cp, cellEnd: cell, objects: objects})
-		cur, objects = nil, nil
+		paras = append(paras, wordPara{spans: cur, endCP: cp, cellEnd: cell, objects: objects, shapes: shapes})
+		cur, objects, shapes = nil, nil, nil
 	}
 	type field struct {
 		instr strings.Builder
@@ -504,7 +506,9 @@ func (w *wordDoc) paragraphs(from, to int, nt *notes) []wordPara {
 			if cf.ole && !slices.Contains(objects, cf.picLoc) {
 				objects = append(objects, cf.picLoc)
 			}
-		case 0x1F, 0x08, 0x00: // optional hyphen, drawing
+		case 0x08: // a floating shape's anchor
+			shapes = append(shapes, at)
+		case 0x1F, 0x00: // optional hyphen
 		default:
 			if r >= 0x20 || r == 0x0A {
 				add(string(r), cf)
@@ -522,6 +526,7 @@ type wordPara struct {
 	endCP   int
 	cellEnd bool
 	objects []int // embedded objects anchored in the paragraph
+	shapes  []int // CPs of floating shapes anchored in the paragraph
 }
 
 // formatted renders a paragraph with its bold and italic; plain, without.
@@ -663,6 +668,42 @@ func (w *wordDoc) markdown(ctx context.Context) string {
 	w.collectNotes(nt, fibPlcfendRef, fibPlcfendTxt, edn, "e", 2)
 	w.collectNotes(nt, fibPlcfandRef, fibPlcfandTxt, atn, "c", 30)
 
+	boxes := w.textBoxes(edn + w.ccp[5])
+	var extras func(p wordPara) []docxBlock
+	extras = func(p wordPara) []docxBlock {
+		var out []docxBlock
+		for _, id := range p.objects {
+			st, err := objectPoolEntry(w.root, id)
+			if err != nil {
+				continue
+			}
+			if kind, md := embeddedObject(ctx, st); md != "" {
+				out = append(out, docxBlock{text: embeddedBlock(kind, md)})
+			}
+		}
+		for _, cp := range p.shapes {
+			out = append(out, boxes.at(cp, func(lo, hi int) []docxBlock {
+				return w.render(ctx, w.paragraphs(lo, hi, nt), extras)
+			})...)
+		}
+		return out
+	}
+	blocks := w.render(ctx, w.paragraphs(0, main, nt), extras)
+	// Text boxes not anchored to a shape in the text, such as those in a
+	// group, follow it.
+	blocks = append(blocks, boxes.rest(func(lo, hi int) []docxBlock {
+		return w.render(ctx, w.paragraphs(lo, hi, nt), extras)
+	})...)
+	md := joinDocx(blocks)
+	if len(nt.defs) > 0 {
+		md += "\n\n" + strings.Join(nt.defs, "\n")
+	}
+	return md
+}
+
+// render lays out paragraphs as Markdown blocks: headings, lists, tables
+// and text, each followed by what it anchors (extras).
+func (w *wordDoc) render(ctx context.Context, paras []wordPara, extras func(wordPara) []docxBlock) []docxBlock {
 	var blocks []docxBlock
 	var row []string
 	var rows [][]string
@@ -681,19 +722,8 @@ func (w *wordDoc) markdown(ctx context.Context) string {
 		}
 	}
 	prevCellEnd := false
-	var tableObjects []int // objects in table cells, shown after the table
-	objectBlocks := func(ids []int) {
-		for _, id := range ids {
-			st, err := objectPoolEntry(w.root, id)
-			if err != nil {
-				continue
-			}
-			if kind, md := embeddedObject(ctx, st); md != "" {
-				blocks = append(blocks, docxBlock{text: embeddedBlock(kind, md)})
-			}
-		}
-	}
-	for _, p := range w.paragraphs(0, main, nt) {
+	var tableExtras []docxBlock // what table cells anchor, shown after the table
+	for _, p := range paras {
 		if ctx.Err() != nil {
 			break
 		}
@@ -705,7 +735,7 @@ func (w *wordDoc) markdown(ctx context.Context) string {
 			// right after another stands in for it.
 			rowEnd := pr.ttp || (len(w.papx) == 0 && p.cellEnd && prevCellEnd && text == "" && cell.Len() == 0)
 			prevCellEnd = p.cellEnd
-			tableObjects = append(tableObjects, p.objects...)
+			tableExtras = append(tableExtras, extras(p)...)
 			switch {
 			case rowEnd:
 				flushRow()
@@ -719,10 +749,10 @@ func (w *wordDoc) markdown(ctx context.Context) string {
 		}
 		prevCellEnd = false
 		flushTable()
-		objectBlocks(tableObjects)
-		tableObjects = nil
+		blocks = append(blocks, tableExtras...)
+		tableExtras = nil
 		if text == "" {
-			objectBlocks(p.objects)
+			blocks = append(blocks, extras(p)...)
 			continue
 		}
 		switch h := w.heading(pr.istd); {
@@ -733,15 +763,11 @@ func (w *wordDoc) markdown(ctx context.Context) string {
 		default:
 			blocks = append(blocks, docxBlock{text: text})
 		}
-		objectBlocks(p.objects)
+		blocks = append(blocks, extras(p)...)
 	}
 	flushTable()
-	objectBlocks(tableObjects)
-	md := joinDocx(blocks)
-	if len(nt.defs) > 0 {
-		md += "\n\n" + strings.Join(nt.defs, "\n")
-	}
-	return md
+	blocks = append(blocks, tableExtras...)
+	return blocks
 }
 
 // collectNotes reads one kind of note: the reference marks' CPs (a PLC

@@ -53,6 +53,38 @@ func wrun(props, text string) string {
 	return `<w:r>` + props + `<w:t xml:space="preserve">` + text + `</w:t></w:r>`
 }
 
+// w:caps shows text in capitals, as the .doc reader does for sprmCFCaps.
+func TestDOCXCaps(t *testing.T) {
+	res := conv(t, "caps.docx", docxOf(t, para("", wrun("", "The word is: ")+wrun("<w:caps/>", "capitalized")+wrun(`<w:caps w:val="0"/>`, "."))))
+	wantMarkdown(t, res.Markdown, "The word is: CAPITALIZED.")
+}
+
+// A text box is drawn as DrawingML with a VML copy for older readers: its
+// content comes once, after the paragraph holding it, tables and all.
+func TestDOCXTextBox(t *testing.T) {
+	box := `<w:txbxContent><w:p>` + wrun("<w:b/>", "Contact") + `</w:p><w:tbl><w:tr><w:tc><w:p>` + wrun("", "Phone") +
+		`</w:p></w:tc><w:tc><w:p>` + wrun("", "555 0100") + `</w:p></w:tc></w:tr></w:tbl></w:txbxContent>`
+	drawing := `<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">` +
+		`<mc:Choice Requires="wps"><w:drawing><wp:anchor xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">` +
+		`<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData>` +
+		`<wps:wsp xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:txbx>` + box +
+		`</wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice>` +
+		`<mc:Fallback><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox>` + box +
+		`</v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>`
+	body := para("", wrun("", "Before the box.")+drawing) + para("", wrun("", "After it."))
+	res := conv(t, "box.docx", docxOf(t, body))
+	wantMarkdown(t, res.Markdown, `
+Before the box.
+
+**Contact**
+
+| Phone | 555 0100 |
+| --- | --- |
+
+After it.
+`)
+}
+
 func TestDOCX(t *testing.T) {
 	body := para("Titre1", wrun("<w:b/>", "Results")) +
 		para("", wrun("", "Revenue grew ")+wrun("<w:b/>", "twelve")+wrun("<w:b/>", " percent")+wrun("", ", see ")+

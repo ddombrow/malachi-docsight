@@ -47,6 +47,9 @@ func TestLegacyOffice(t *testing.T) {
 		"ppt_with_embeded.ppt": {"I am a sample document\n\nNot much on me\n\nI am document 1", "I am document 2",
 			"# Sample PowerPoint file\n\nThis is the 1st file", "This is the 2nd file",
 			"| Test excel file |\n| --- |\n| This is the first file |", "| Another excel file |"},
+		// Text boxes: their stories, placed at the shape anchoring them,
+		// here a table of contact details.
+		"Bug46817.doc": {"| Gmina Cekcyn | Elżbieta Czubak, Teresa Jaśtak |", "| ekomel@ekomel.com.pl | ww.ekomel.com.pl |"},
 		// A PowerPoint 95 file with the 97 version stored beside it.
 		"bug56240.ppt": {"<!-- Slide number: 1 -->"},
 	} {
