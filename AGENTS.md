@@ -67,7 +67,9 @@ cmd/docsight  `docsight FILE|URI|-` prints Markdown; `docsight mcp` serves stdio
 - Run `go tool task lint test` before committing. Keep commits atomic.
 - CI (`.github/workflows/ci.yml`) runs lint, tests, a minute of fuzzing
   and `go tool task dist` on every push to main and every pull request.
-  To release, write the notes as an annotated tag's message
-  (`git tag -a vX.Y.Z -F notes.md`) and push the tag:
+  To release, write the notes as an annotated tag's message and push the
+  tag (`git tag -a vX.Y.Z --cleanup=verbatim -F notes.md`: the whole
+  message, first line included, becomes the notes, and without
+  `--cleanup=verbatim` git drops the `## ` headings as comments):
   `.github/workflows/release.yml` tests it, builds the archives with
   `go tool task dist`, and publishes them.
