@@ -12,7 +12,8 @@ import (
 )
 
 // Word and PowerPoint 97-2003 files from Apache POI's test corpus
-// (testdata/poi), with what POI's own extractor tests expect of them.
+// (testdata/poi), with what POI's own extractor tests expect of them. A
+// string starting with "!" must not appear.
 func TestLegacyOffice(t *testing.T) {
 	for file, wants := range map[string][]string{
 		// POI's TestWordExtractor: each paragraph, and bold/italic runs.
@@ -47,6 +48,10 @@ func TestLegacyOffice(t *testing.T) {
 		"ppt_with_embeded.ppt": {"I am a sample document\n\nNot much on me\n\nI am document 1", "I am document 2",
 			"# Sample PowerPoint file\n\nThis is the 1st file", "This is the 2nd file",
 			"| Test excel file |\n| --- |\n| This is the first file |", "| Another excel file |"},
+		// Tracked changes: deleted text ("ile" of "Whenile", a deleted
+		// sentence) is left out, inserted text kept.
+		"MarkAuthorsTable.doc": {"When the overall framework avoids", "A. I Project Management Team Model",
+			"!Whenile", "!IThe Project", "!The two top level models"},
 		// Text boxes: their stories, placed at the shape anchoring them,
 		// here a table of contact details.
 		"Bug46817.doc": {"| Gmina Cekcyn | Elżbieta Czubak, Teresa Jaśtak |", "| ekomel@ekomel.com.pl | ww.ekomel.com.pl |"},
@@ -59,7 +64,11 @@ func TestLegacyOffice(t *testing.T) {
 		}
 		md := conv(t, file, data).Markdown
 		for _, w := range wants {
-			if !strings.Contains(md, w) {
+			if absent, ok := strings.CutPrefix(w, "!"); ok {
+				if strings.Contains(md, absent) {
+					t.Errorf("%s: has %q in:\n%s", file, absent, md)
+				}
+			} else if !strings.Contains(md, w) {
 				t.Errorf("%s: missing %q in:\n%s", file, w, md)
 			}
 		}

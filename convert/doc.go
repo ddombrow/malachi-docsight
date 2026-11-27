@@ -457,6 +457,12 @@ func (w *wordDoc) paragraphs(from, to int, nt *notes) []wordPara {
 		if fi < len(fmts) && fmts[fi].cp <= at {
 			cf = fmts[fi].charFormat
 		}
+		// Deleted text is left out, as in .docx; the marks that give the
+		// document its structure stay, so paragraphs, cells and fields
+		// still close.
+		if cf.deleted && r != 0x0D && r != 0x07 && r != 0x0C && (r < 0x13 || r > 0x15) {
+			continue
+		}
 		if len(fields) > 0 {
 			f := fields[len(fields)-1]
 			switch r {
@@ -544,6 +550,7 @@ func (p wordPara) plain() string {
 // All Caps, which changes the text shown.
 type charFormat struct {
 	bold, italic, caps bool
+	deleted            bool // a tracked deletion: not part of the text
 	// An embedded OLE object's anchor: its id names its storage in
 	// ObjectPool ("_" and the id).
 	ole    bool
@@ -615,6 +622,8 @@ func chpxFormat(b []byte) charFormat {
 				cf.italic = on
 			case 0x083B: // sprmCFCaps
 				cf.caps = on
+			case 0x0800: // sprmCFRMarkDel
+				cf.deleted = on
 			case 0x080A: // sprmCFOle2
 				cf.ole = on
 			case 0x6A03: // sprmCPicLocation
