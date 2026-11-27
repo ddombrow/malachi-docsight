@@ -1,0 +1,60 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Test Email Message
+
+Test Email Message
+	From
+	M. C. Kurtuluş
+	To
+	test.recipient@example.com
+	Recipients
+	; ; test.recipient@example.com
+
+This is the body of the test email message
+

@@ -1,0 +1,42 @@
+#!/bin/sh
+# Record Apache Tika's text for documents, for TestTika: tika.sh JAR OUT FILE...
+# writes OUT/<file name>.txt for each FILE and OUT/TIKA_VERSION. OCR is off,
+# so Tika reports the text a document stores, not what Tesseract reads in
+# its pictures. Regenerate the fixtures' goldens with:
+#
+#   convert/testdata/gen/tika.sh tika-app.jar convert/testdata/tika \
+#     convert/testdata/poi/*.doc convert/testdata/poi/*.ppt \
+#     convert/testdata/markitdown/*.docx convert/testdata/markitdown/*.pptx \
+#     convert/testdata/markitdown/*.xlsx convert/testdata/markitdown/*.xls \
+#     convert/testdata/markitdown/*.msg convert/testdata/biff8.xls
+set -eu
+jar=$1 out=$2
+shift 2
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/in" "$work/out" "$out"
+for f in "$@"; do
+	name=$(basename "$f")
+	[ -e "$work/in/$name" ] && { echo "tika.sh: two files named $name" >&2; exit 1; }
+	cp "$f" "$work/in/$name"
+done
+cat >"$work/config.xml" <<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<properties>
+  <parsers>
+    <parser class="org.apache.tika.parser.DefaultParser">
+      <parser-exclude class="org.apache.tika.parser.ocr.TesseractOCRParser"/>
+    </parser>
+  </parsers>
+</properties>
+XML
+java -jar "$jar" --config="$work/config.xml" -t -i "$work/in" -o "$work/out" >/dev/null 2>&1 || true
+for f in "$work/in"/*; do
+	name=$(basename "$f")
+	if [ -f "$work/out/$name.txt" ]; then
+		cp "$work/out/$name.txt" "$out/$name.txt"
+	else
+		echo "tika.sh: no text for $name" >&2
+	fi
+done
+java -jar "$jar" --version >"$out/TIKA_VERSION"

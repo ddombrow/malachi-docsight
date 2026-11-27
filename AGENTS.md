@@ -47,8 +47,12 @@ cmd/docsight  `docsight FILE|URI|-` prints Markdown; `docsight mcp` serves stdio
   must/must-not vectors, the bar for format support; a style-only
   difference is listed in `equivalents` with its reason), Apache POI's
   `.doc` and `.ppt` files with POI's expectations (`convert/testdata/poi`;
-  the full POI corpus via `DOCSIGHT_POI_CORPUS`), generated
-  fixtures with their scripts in `convert/testdata/gen`, and PDF:
+  the full POI corpus via `DOCSIGHT_POI_CORPUS`), Apache Tika's text
+  for the Office fixtures (`convert/testdata/tika`, recorded with OCR off
+  by `gen/tika.sh`; `TestTika` scores docsight's words against it, and
+  `DOCSIGHT_TIKA_CORPUS`/`DOCSIGHT_TIKA_TEXT` run a whole corpus; a
+  fixture over its limits is listed in `tikaExceptions` with its reason),
+  generated fixtures with their scripts in `convert/testdata/gen`, and PDF:
   `pdf/testdata/pdfminer` holds real sample files
   with goldens recorded by pdfminer.six (`gen_pdfminer.py`). Extraction
   must match them; a deliberate difference is listed in
