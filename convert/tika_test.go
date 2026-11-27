@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // docsight is compared with Apache Tika, whose text is recorded by
@@ -300,6 +301,25 @@ var tikaFixtureDirs = []string{"testdata/poi", "testdata/markitdown", "testdata"
 // fractions of Tika's words and of docsight's.
 const tikaUnexplained, tikaExtra = 0.02, 0.02
 
+// tikaCorpusLimits bound a corpus's totals, unexplained and extra, by the
+// corpus folder's name; another folder gets the fixtures' limits. Each is
+// what docsight measured on POI's folder at the pinned commit (fetch_poi.sh),
+// with headroom, so a regression fails; tighten them as gaps close.
+var tikaCorpusLimits = map[string][2]float64{
+	// Measured 0.31% and 5.39%. Unexplained: one-off headers (left out on
+	// purpose) and text in pictures. Extra: not yet characterized.
+	"document": {0.005, 0.065},
+	// Measured 2.55% and 18.67%. Unexplained: mostly objects embedded in
+	// .pptx files (ppt/embeddings), which docsight does not yet convert,
+	// and text in pictures. Extra: not yet characterized.
+	"slideshow": {0.03, 0.20},
+	// Measured 4.04% and 19.28%. Unexplained: mostly dates, which Tika
+	// shows as the cell displays them (13.02.2018) and docsight as ISO
+	// (2018-02-13); the scorer matches numbers by value but not yet dates.
+	// Extra: not yet characterized.
+	"spreadsheet": {0.05, 0.21},
+}
+
 // tikaExceptions are fixtures over those limits, each with its reason.
 var tikaExceptions = map[string]string{
 	"equations.docx": "Tika leaves out OMML equations; docsight writes them as LaTeX",
@@ -353,7 +373,9 @@ func TestTika(t *testing.T) {
 
 // TestTikaCorpus compares every file in DOCSIGHT_TIKA_CORPUS with Tika's
 // text in DOCSIGHT_TIKA_TEXT (written by testdata/gen/tika.sh), logging
-// the totals and the files with the most unexplained words.
+// the totals and the files with the most unexplained words. No file may
+// panic or be slow, and the totals must stay within tikaCorpusLimits,
+// by folder (tikaCorpusLimits).
 func TestTikaCorpus(t *testing.T) {
 	dir, text := os.Getenv("DOCSIGHT_TIKA_CORPUS"), os.Getenv("DOCSIGHT_TIKA_TEXT")
 	if dir == "" || text == "" {
@@ -376,8 +398,15 @@ func TestTikaCorpus(t *testing.T) {
 			continue
 		}
 		data, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+		start := time.Now()
 		res, err := Convert(context.Background(), Input{Name: e.Name(), Reader: bytes.NewReader(data), Size: int64(len(data))})
+		if d := time.Since(start); d > 5*time.Second {
+			t.Errorf("%s: took %s", e.Name(), d)
+		}
 		if err != nil {
+			if strings.Contains(err.Error(), "malformed document") {
+				t.Errorf("%s: panicked: %v", e.Name(), err)
+			}
 			declined++
 			continue
 		}
@@ -390,5 +419,12 @@ func TestTikaCorpus(t *testing.T) {
 	t.Logf("total: %v", total)
 	for _, f := range files[:min(15, len(files))] {
 		t.Logf("%6d unexplained, %5d extra  %-40s %s", f.g.unexplained, f.g.extra, f.name, topWords(f.g.unexplainedWords, 6))
+	}
+	limits, ok := tikaCorpusLimits[filepath.Base(filepath.Clean(dir))]
+	if !ok {
+		limits = [2]float64{tikaUnexplained, tikaExtra}
+	}
+	if total.unexplainedRate() > limits[0] || total.extraRate() > limits[1] {
+		t.Errorf("over the corpus limits (%.1f%% unexplained, %.1f%% extra): %v", 100*limits[0], 100*limits[1], total)
 	}
 }

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Record Apache Tika's text for documents, for TestTika: tika.sh JAR OUT FILE...
-# writes OUT/<file name>.txt for each FILE and OUT/TIKA_VERSION. OCR is off,
+# writes OUT/<file name>.txt for each FILE (a folder stands for the files
+# in it) and, last, OUT/TIKA_VERSION. OCR is off,
 # so Tika reports the text a document stores, not what Tesseract reads in
 # its pictures. Regenerate the fixtures' goldens with:
 #
@@ -15,10 +16,17 @@ shift 2
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/in" "$work/out" "$out"
-for f in "$@"; do
-	name=$(basename "$f")
+add() {
+	name=$(basename "$1")
 	[ -e "$work/in/$name" ] && { echo "tika.sh: two files named $name" >&2; exit 1; }
-	cp "$f" "$work/in/$name"
+	cp "$1" "$work/in/$name"
+}
+for f in "$@"; do
+	if [ -d "$f" ]; then
+		for g in "$f"/*; do [ -f "$g" ] && add "$g"; done
+	else
+		add "$f"
+	fi
 done
 cat >"$work/config.xml" <<'XML'
 <?xml version="1.0" encoding="UTF-8"?>
