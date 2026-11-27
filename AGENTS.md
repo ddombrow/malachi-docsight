@@ -67,6 +67,12 @@ cmd/docsight  `docsight FILE|URI|-` prints Markdown; `docsight mcp` serves stdio
 - Run `go tool task lint test` before committing. Keep commits atomic.
 - CI (`.github/workflows/ci.yml`) runs lint, tests, a minute of fuzzing
   and `go tool task dist` on every push to main and every pull request.
+  `corpus.yml` runs the large corpora, weekly and when the converters
+  change: `go tool task corpus-office` (POI's Office files: robustness,
+  and Tika's text within `tikaCorpusLimits`) and `corpus-pdf` (pdf.js and
+  pdfplumber against pdfminer.six and pdfplumber). Both fetch at pinned
+  versions into `.corpus/` and record what is missing, so a local run
+  checks exactly what CI does; nothing depends on a local copy.
   To release, write the notes as an annotated tag's message and push the
   tag (`git tag -a vX.Y.Z --cleanup=verbatim -F notes.md`: the whole
   message, first line included, becomes the notes, and without

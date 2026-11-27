@@ -39,7 +39,7 @@ what a file needs, never to copy or closely port code.
 `NAME.txt` (`extract_text` output). `extract/golden_test.go` checks both.
 
 ```sh
-python -m venv venv && venv/bin/pip install pdfminer.six==20260107
+python -m venv venv && venv/bin/pip install -r pdf/testdata/requirements.txt
 venv/bin/python -I pdf/testdata/gen_pdfminer.py --force   # re-record goldens
 ```
 
@@ -48,10 +48,13 @@ mixed licenses. pdf.js's test corpus has over a thousand broken and unusual
 files:
 
 ```sh
-pdf/testdata/fetch_pdfjs.sh ~/pdfjs-corpus
-venv/bin/python -I pdf/testdata/gen_pdfminer.py ~/pdfjs-corpus --jobs=8 --timeout=120
-DOCSIGHT_PDF_CORPUS=~/pdfjs-corpus go test ./pdf/extract
+go tool task corpus-pdf   # fetch, record and test, in .corpus/pdf
 ```
+
+That fetches pdf.js's corpus and pdfplumber's test PDFs at pinned commits
+(`fetch_pdfjs.sh`, `fetch_pdfplumber.sh`), records what has no goldens yet,
+and runs the tests with `DOCSIGHT_PDF_CORPUS` and `DOCSIGHT_TABLE_CORPUS`.
+CI runs it weekly and on changes (`.github/workflows/corpus.yml`).
 
 That also runs `TestCorpusRobust`: every file must open or fail cleanly,
 never panic, and none may be slow.

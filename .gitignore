@@ -1,6 +1,8 @@
 # Build output
 bin/
 dist/
+# Test corpora fetched by the corpus-* tasks
+.corpus/
 
 # Go test and profiling output
 *.test

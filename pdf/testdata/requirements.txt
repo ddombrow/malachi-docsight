@@ -1,0 +1,11 @@
+# The Python packages the PDF goldens are recorded with (gen_pdfminer.py,
+# gen_pdfplumber.py), pinned to the versions docsight ports and matches:
+#   python -m venv venv && venv/bin/pip install -r pdf/testdata/requirements.txt
+pdfminer.six==20260107
+pdfplumber==0.11.11
+pypdfium2==5.15.2
+pillow==13.0.0
+cryptography==50.0.2
+charset-normalizer==3.5.3
+cffi==2.1.1
+pycparser==3.12

@@ -1,0 +1,72 @@
+name: Corpus
+
+# The large corpora, fetched at pinned versions: Apache POI's Office test
+# files against Apache Tika's text, and pdf.js's and pdfplumber's PDFs
+# against pdfminer.six and pdfplumber. Each job runs a Taskfile task that
+# fetches and records what is missing, then tests; the corpora and their
+# goldens are cached, so only a change to a pin or a generator records
+# them again.
+on:
+  push:
+    branches: [main]
+    paths: ['convert/**', 'pdf/**', 'internal/**', 'go.mod', 'go.sum', 'Taskfile.yml', '.github/workflows/corpus.yml']
+  schedule:
+    - cron: '17 5 * * 1' # weekly, which also keeps the caches from expiring
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  office:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .corpus
+          key: corpus-office-${{ hashFiles('convert/testdata/gen/fetch_poi.sh', 'convert/testdata/gen/fetch_tika.sh', 'convert/testdata/gen/tika.sh') }}
+      - name: Fetch, record and test
+        run: go tool task corpus-office
+      - if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .corpus
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Install pdfminer.six and pdfplumber
+        run: python -m venv venv && venv/bin/pip install --quiet -r pdf/testdata/requirements.txt
+      - id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .corpus
+          key: corpus-pdf-${{ hashFiles('pdf/testdata/fetch_*.sh', 'pdf/testdata/gen_*.py', 'pdf/testdata/requirements.txt') }}
+      - name: Fetch, record and test
+        run: go tool task corpus-pdf JOBS=4
+      # Saved even when a test fails: recording is the slow part, and the
+      # generators skip what is already recorded.
+      - if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: .corpus
+          key: ${{ steps.cache.outputs.cache-primary-key }}

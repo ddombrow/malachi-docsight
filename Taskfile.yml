@@ -72,16 +72,40 @@ tasks:
       - '{{.VENV}}/bin/python -I pdf/font/gen_tables.py'
       - '{{.VENV}}/bin/python -I pdf/font/gen_cmaps.py'
 
-  pdfjs:
-    desc: Check extraction against the pdf.js corpus in DIR (fetched and recorded if missing)
-    requires:
-      vars: [DIR]
+  corpus-pdf:
+    desc: Check PDF extraction and tables against pdfminer.six and pdfplumber on pdf.js's and pdfplumber's test PDFs (fetched and recorded into DIR, default .corpus/pdf, if missing; VENV as for goldens)
     vars:
+      DIR: '{{.DIR | default ".corpus/pdf"}}'
       VENV: '{{.VENV | default "venv"}}'
+      JOBS: '{{.JOBS | default "2"}}'
     cmds:
-      - test -f {{.DIR}}/PDFJS_COMMIT || pdf/testdata/fetch_pdfjs.sh {{.DIR}}
-      - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfminer.py {{.DIR}} --jobs=8 --timeout=120'
-      - DOCSIGHT_PDF_CORPUS={{.DIR}} go test -count=1 -timeout 30m ./pdf/...
+      - test -f {{.DIR}}/pdfjs/PDFJS_COMMIT || pdf/testdata/fetch_pdfjs.sh {{.DIR}}/pdfjs
+      - test -f {{.DIR}}/pdfplumber/PDFPLUMBER_REF || pdf/testdata/fetch_pdfplumber.sh {{.DIR}}/pdfplumber
+      - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfminer.py {{.DIR}}/pdfjs --jobs={{.JOBS}} --timeout=120'
+      - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfplumber.py {{.DIR}}/pdfjs --jobs={{.JOBS}} --timeout=120'
+      - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfplumber.py {{.DIR}}/pdfplumber --jobs={{.JOBS}} --timeout=120'
+      - DOCSIGHT_PDF_CORPUS={{.DIR}}/pdfjs DOCSIGHT_TABLE_CORPUS="{{.DIR}}/pdfjs {{.DIR}}/pdfplumber" go test -count=1 -timeout 60m ./pdf/...
+
+  corpus-office:
+    desc: Check the Office converters on Apache POI's test files, for robustness and against Apache Tika's text (fetched and recorded into DIR, default .corpus/poi, if missing; needs Java)
+    vars:
+      DIR: '{{.DIR | default ".corpus/poi"}}'
+      TIKA: '{{.TIKA | default ".corpus/tika-app.jar"}}'
+    cmds:
+      - test -f {{.DIR}}/POI_COMMIT || convert/testdata/gen/fetch_poi.sh {{.DIR}}
+      - test -f {{.TIKA}} || convert/testdata/gen/fetch_tika.sh {{.TIKA}}
+      - |
+        set -e
+        for d in document slideshow spreadsheet; do
+          test -f {{.DIR}}/tika-$d/TIKA_VERSION || convert/testdata/gen/tika.sh {{.TIKA}} {{.DIR}}/tika-$d {{.DIR}}/$d
+        done
+      - DOCSIGHT_POI_CORPUS={{.DIR}} go test -count=1 -run TestLegacyCorpus -v ./convert
+      - |
+        set -e
+        for d in document slideshow spreadsheet; do
+          echo "== $d"
+          DOCSIGHT_TIKA_CORPUS={{.DIR}}/$d DOCSIGHT_TIKA_TEXT={{.DIR}}/tika-$d go test -count=1 -timeout 30m -run TestTikaCorpus -v ./convert
+        done
 
   lint:
     desc: Check formatting and run go vet
