@@ -50,7 +50,9 @@ type wordDoc struct {
 	ccp         [9]int // character counts of the subdocuments, in order
 	papx        []papxRun
 	chpx        []chpxRun
-	sti         []int                // style index -> built-in style identifier
+	styles      []wordStyle          // by style index
+	lfo         [][]byte             // list format overrides: each level's number format
+	counters    map[int][]int        // numbered lists' counts, by list and level
 	part        func(int) (int, int) // a FibRgFcLcb entry: offset and size in the table stream
 	root        *cfb.Entry           // the document's storage, holding ObjectPool
 }
@@ -69,7 +71,18 @@ type papxRun struct {
 	istd      int
 	inTable   bool
 	ttp       bool // the end-of-row mark
-	list      bool
+	// The list the paragraph is in and its level, if set here rather
+	// than by the style.
+	ilfo, ilvl       int
+	hasIlfo, hasIlvl bool
+}
+
+// wordStyle is what docsight reads of a style: its built-in identifier,
+// the style it is based on, and the list a paragraph style puts text in.
+type wordStyle struct {
+	sti, base        int
+	ilfo, ilvl       int
+	hasIlfo, hasIlvl bool
 }
 
 func convertDOC(ctx context.Context, in Input) (Result, error) {
@@ -162,6 +175,7 @@ func openWordDoc(root *cfb.Entry) (*wordDoc, error) {
 	w.readStyles(fcLcb(fibStshf))
 	w.readPapx(fcLcb(fibPlcfBtePapx))
 	w.readChpx(fcLcb(fibPlcfBteChpx))
+	w.readLists()
 	return w, nil
 }
 
@@ -268,6 +282,7 @@ func (w *wordDoc) readStyles(fc, lcb int) {
 		return
 	}
 	cstd := int(binary.LittleEndian.Uint16(s[2:]))
+	cbBase := int(binary.LittleEndian.Uint16(s[4:])) // the fixed part of each STD
 	p := 2 + cbStshi
 	for range min(cstd, 4096) {
 		if p+2 > len(s) {
@@ -275,13 +290,40 @@ func (w *wordDoc) readStyles(fc, lcb int) {
 		}
 		cb := int(binary.LittleEndian.Uint16(s[p:]))
 		p += 2
-		sti := -1
-		if cb >= 2 && p+2 <= len(s) {
-			sti = int(binary.LittleEndian.Uint16(s[p:]) & 0x0FFF)
+		st := wordStyle{sti: -1, base: -1}
+		if cb >= 10 && p+cb <= len(s) {
+			w.readStyle(&st, s[p:p+cb], cbBase)
 		}
-		w.sti = append(w.sti, sti)
+		w.styles = append(w.styles, st)
 		p += cb
 	}
+}
+
+// readStyle reads an STD: its identifier and base style, then, past its
+// name, a paragraph style's paragraph properties (the first UPX).
+func (w *wordDoc) readStyle(st *wordStyle, d []byte, cbBase int) {
+	u16 := func(p int) int { return int(binary.LittleEndian.Uint16(d[p:])) }
+	st.sti = u16(0) & 0x0FFF
+	stk := u16(2) & 0xF
+	if base := u16(2) >> 4; base != 0x0FFF {
+		st.base = base
+	}
+	q := cbBase
+	if stk != 1 || cbBase < 10 || q+2 > len(d) { // only paragraph styles
+		return
+	}
+	q += 2 + 2*u16(q) + 2 // the name, and its terminating NUL
+	if q+2 > len(d) {
+		return
+	}
+	n := u16(q)
+	q += 2
+	if n < 2 || q+n > len(d) {
+		return
+	}
+	var run papxRun
+	w.applySprms(&run, d[q:q+n]) // the style's index, then its properties
+	st.ilfo, st.hasIlfo, st.ilvl, st.hasIlvl = run.ilfo, run.hasIlfo, run.ilvl, run.hasIlvl
 }
 
 // readPapx reads every paragraph's properties from the FKP pages the
@@ -351,8 +393,14 @@ func (w *wordDoc) applySprms(run *papxRun, b []byte) {
 			run.inTable = run.inTable || (size > 0 && arg[0] != 0)
 		case 0x244C: // sprmPFInnerTtp
 			run.ttp = run.ttp || (size > 0 && arg[0] != 0)
-		case 0x460B: // sprmPIlfo: in a list
-			run.list = size >= 2 && binary.LittleEndian.Uint16(arg) != 0
+		case 0x460B: // sprmPIlfo: the list
+			if size >= 2 {
+				run.ilfo, run.hasIlfo = int(int16(binary.LittleEndian.Uint16(arg))), true
+			}
+		case 0x260A: // sprmPIlvl: the level in it
+			if size >= 1 {
+				run.ilvl, run.hasIlvl = int(arg[0]), true
+			}
 		}
 		p += size
 	}
@@ -397,8 +445,8 @@ func (w *wordDoc) papxAt(cp int) papxRun {
 }
 
 func (w *wordDoc) heading(istd int) int {
-	if istd >= 0 && istd < len(w.sti) {
-		if s := w.sti[istd]; s >= 1 && s <= 9 {
+	if istd >= 0 && istd < len(w.styles) {
+		if s := w.styles[istd].sti; s >= 1 && s <= 9 {
 			return s
 		}
 	}
@@ -767,8 +815,9 @@ func (w *wordDoc) render(ctx context.Context, paras []wordPara, extras func(word
 		switch h := w.heading(pr.istd); {
 		case h > 0:
 			blocks = append(blocks, docxBlock{text: strings.Repeat("#", min(h, 6)) + " " + p.plain()})
-		case pr.list:
-			blocks = append(blocks, docxBlock{text: "- " + text, list: true})
+		case w.isList(pr):
+			item, _ := w.listItem(pr, text)
+			blocks = append(blocks, docxBlock{text: item, list: true})
 		default:
 			blocks = append(blocks, docxBlock{text: text})
 		}

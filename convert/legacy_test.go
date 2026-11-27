@@ -48,6 +48,12 @@ func TestLegacyOffice(t *testing.T) {
 		"ppt_with_embeded.ppt": {"I am a sample document\n\nNot much on me\n\nI am document 1", "I am document 2",
 			"# Sample PowerPoint file\n\nThis is the 1st file", "This is the 2nd file",
 			"| Test excel file |\n| --- |\n| This is the first file |", "| Another excel file |"},
+		// Lists, from the list tables: bulleted or numbered by each level's
+		// format, nested by level, numbered on from the paragraph's style.
+		"Lists.doc": {"- Unordered list 1\n- UL 2\n- UL 3", "1. Ordered list 1\n2. OL 2\n3. OL 3",
+			"- ML 1:2\n    - ML 2:1", "        - ML 3:1\n            - ML 4:1",
+			"2. OL 2\n    1. OL 2.1\n    2. OL 2.2\n        1. OL 2.2.1\n        2. OL 2.2.2\n            1. OL 2.2.2.1\n        3. OL 2.2.3\n3. OL 3",
+			"!- Indented once"},
 		// Tracked changes: deleted text ("ile" of "Whenile", a deleted
 		// sentence) is left out, inserted text kept.
 		"MarkAuthorsTable.doc": {"When the overall framework avoids", "A. I Project Management Team Model",
