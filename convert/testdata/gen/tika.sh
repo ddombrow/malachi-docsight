@@ -38,13 +38,26 @@ cat >"$work/config.xml" <<'XML'
   </parsers>
 </properties>
 XML
-java -jar "$jar" --config="$work/config.xml" -t -i "$work/in" -o "$work/out" >/dev/null 2>&1 || true
+java -jar "$jar" --config="$work/config.xml" -t -i "$work/in" -o "$work/out" >"$work/tika.log" 2>&1 || true
+total=0 missing=0
 for f in "$work/in"/*; do
 	name=$(basename "$f")
+	total=$((total + 1))
 	if [ -f "$work/out/$name.txt" ]; then
 		cp "$work/out/$name.txt" "$out/$name.txt"
 	else
-		echo "tika.sh: no text for $name" >&2
+		missing=$((missing + 1))
 	fi
 done
+echo "tika.sh: text for $((total - missing)) of $total files in $out"
+# A broken file gets no text; most files getting none means Tika itself
+# failed. Then TIKA_VERSION, which marks the recording done, is not written.
+if [ "$missing" -gt 0 ]; then
+	echo "tika.sh: the end of Tika's log:" >&2
+	tail -n 40 "$work/tika.log" >&2
+fi
+if [ $((missing * 10)) -gt "$total" ]; then
+	echo "tika.sh: no text for $missing of $total files: Tika failed" >&2
+	exit 1
+fi
 java -jar "$jar" --version >"$out/TIKA_VERSION"
