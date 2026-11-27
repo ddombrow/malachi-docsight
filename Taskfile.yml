@@ -84,7 +84,8 @@ tasks:
       - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfminer.py {{.DIR}}/pdfjs --jobs={{.JOBS}} --timeout=120'
       - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfplumber.py {{.DIR}}/pdfjs --jobs={{.JOBS}} --timeout=120'
       - '{{.VENV}}/bin/python -I pdf/testdata/gen_pdfplumber.py {{.DIR}}/pdfplumber --jobs={{.JOBS}} --timeout=120'
-      - DOCSIGHT_PDF_CORPUS={{.DIR}}/pdfjs DOCSIGHT_TABLE_CORPUS="{{.DIR}}/pdfjs {{.DIR}}/pdfplumber" go test -count=1 -timeout 60m ./pdf/...
+      # go test runs in each package's folder: the corpora must be absolute.
+      - D=$(realpath {{.DIR}}) && DOCSIGHT_PDF_CORPUS=$D/pdfjs DOCSIGHT_TABLE_CORPUS="$D/pdfjs $D/pdfplumber" go test -count=1 -timeout 60m ./pdf/...
 
   corpus-office:
     desc: Check the Office converters on Apache POI's test files, for robustness and against Apache Tika's text (fetched and recorded into DIR, default .corpus/poi, if missing; needs Java)
@@ -99,12 +100,14 @@ tasks:
         for d in document slideshow spreadsheet; do
           test -f {{.DIR}}/tika-$d/TIKA_VERSION || convert/testdata/gen/tika.sh {{.TIKA}} {{.DIR}}/tika-$d {{.DIR}}/$d
         done
-      - DOCSIGHT_POI_CORPUS={{.DIR}} go test -count=1 -run TestLegacyCorpus -v ./convert
+      # go test runs in each package's folder: the corpora must be absolute.
+      - D=$(realpath {{.DIR}}) && DOCSIGHT_POI_CORPUS=$D go test -count=1 -run TestLegacyCorpus -v ./convert
       - |
         set -e
+        D=$(realpath {{.DIR}})
         for d in document slideshow spreadsheet; do
           echo "== $d"
-          DOCSIGHT_TIKA_CORPUS={{.DIR}}/$d DOCSIGHT_TIKA_TEXT={{.DIR}}/tika-$d go test -count=1 -timeout 30m -run TestTikaCorpus -v ./convert
+          DOCSIGHT_TIKA_CORPUS=$D/$d DOCSIGHT_TIKA_TEXT=$D/tika-$d go test -count=1 -timeout 30m -run TestTikaCorpus -v ./convert
         done
 
   lint:

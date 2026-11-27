@@ -414,6 +414,9 @@ func TestTikaCorpus(t *testing.T) {
 		total.add(g)
 		files = append(files, file{e.Name(), g})
 	}
+	if len(files)+declined == 0 {
+		t.Fatalf("no files in %s with Tika's text in %s", dir, text) // a corpus named but missing must not pass
+	}
 	sort.Slice(files, func(i, j int) bool { return files[i].g.unexplained > files[j].g.unexplained })
 	t.Logf("%d files compared, %d declined by docsight", len(files), declined)
 	t.Logf("total: %v", total)

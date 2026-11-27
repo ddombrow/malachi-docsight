@@ -122,6 +122,9 @@ func ourPaths(items []layout.Item, h float64) [][]any {
 
 func TestGoldenTables(t *testing.T) {
 	for _, dir := range corpora() {
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = real // WalkDir does not follow a symlinked root
+		}
 		var names []string
 		filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 			if err == nil && strings.HasSuffix(path, ".pdf") {
@@ -131,6 +134,9 @@ func TestGoldenTables(t *testing.T) {
 			return nil
 		})
 		sort.Strings(names)
+		if len(names) == 0 {
+			t.Fatalf("no PDFs in %s", dir) // a corpus named but missing must not pass
+		}
 		for _, name := range names {
 			t.Run(name, func(t *testing.T) {
 				if why, ok := deviations[name]; ok {

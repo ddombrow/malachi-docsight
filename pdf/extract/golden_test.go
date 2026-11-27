@@ -94,6 +94,10 @@ var textDeviations = map[string]string{
 }
 
 func corpusFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real // WalkDir does not follow a symlinked root
+	}
 	var files []string
 	filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err == nil && strings.HasSuffix(path, ".pdf") {
@@ -103,6 +107,9 @@ func corpusFiles(t *testing.T, dir string) []string {
 		return nil
 	})
 	sort.Strings(files)
+	if len(files) == 0 {
+		t.Fatalf("no PDFs in %s", dir) // a corpus named but missing must not pass
+	}
 	return files
 }
 

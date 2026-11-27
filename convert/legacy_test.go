@@ -120,4 +120,7 @@ func TestLegacyCorpus(t *testing.T) {
 		return nil
 	})
 	t.Logf("%d read, %d failed cleanly", read, failed)
+	if read+failed == 0 {
+		t.Fatalf("no .doc or .ppt files in %s", dir) // a corpus named but missing must not pass
+	}
 }
