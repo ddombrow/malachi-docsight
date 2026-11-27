@@ -228,18 +228,54 @@ func addParts(t *testing.T, data []byte, extra map[string]string) []byte {
 	return zipOf(t, parts)
 }
 
+// Number formats show what kind of number a value is, without rounding
+// it: a percentage, an amount and its currency, or a date.
+func TestNumFmt(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{"General", 1234.5, "1234.5"},
+		{"0%", 0.15, "15%"},
+		{"0.00%", 0.123456, "12.3456%"},
+		{"[Red]0.0%;[Blue]-0.0%", -0.5, "-50%"},
+		{`0.0"%"`, 15, "15"}, // a quoted % is text, not a percentage
+		{`"$"#,##0.00`, 1234.5, "$1234.5"},
+		{`$#,##0.00_);($#,##0.00)`, -1234.5, "-$1234.5"},
+		{`_($* #,##0.00_);_($* (#,##0.00);_($* "-"??_);_(@_)`, 99.999, "$99.999"},
+		{`#,##0.00 [$€-407]`, 1234.5, "1234.5 €"},
+		{`[$€-2] #,##0.00`, 1234.5, "€1234.5"},
+		{`_-* #,##0.00\ [$€-407]_-`, 7, "7 €"},
+		{`"£"#,##0`, 12, "£12"},
+		{`[$USD] #,##0`, 1234, "USD 1234"},
+		{`#,##0\ \€`, 12, "12 €"},
+		{`#,##0.00 "days"`, 3, "3"},
+		{`[$-409]mmmm d, yyyy`, 45292, "2024-01-01"},
+		{`yyyy\-mm\-dd`, 45292, "2024-01-01"},
+	} {
+		if got := parseNumFmt(tc.code).format(tc.v, false); got != tc.want {
+			t.Errorf("%s of %v: got %q, want %q (%+v)", tc.code, tc.v, got, tc.want, parseNumFmt(tc.code))
+		}
+	}
+	if got := builtinNumFmt(10).format(0.0525, false); got != "5.25%" {
+		t.Errorf("built-in 0.00%%: %q", got)
+	}
+}
+
 func TestXLSX(t *testing.T) {
 	data := zipOf(t, map[string]string{
 		"_rels/.rels":                rels(relEntry("rId1", "officeDocument", "xl/workbook.xml")),
 		"xl/workbook.xml":            `<?xml version="1.0"?><workbook ` + nsS + `><sheets><sheet name="Sales" sheetId="1" r:id="r1"/><sheet name="Empty" sheetId="2" r:id="r2"/></sheets></workbook>`,
 		"xl/_rels/workbook.xml.rels": rels(relEntry("r1", "worksheet", "worksheets/sheet1.xml"), relEntry("r2", "worksheet", "worksheets/sheet2.xml"), relEntry("r3", "sharedStrings", "sharedStrings.xml"), relEntry("r4", "styles", "styles.xml")),
 		"xl/sharedStrings.xml":       `<?xml version="1.0"?><sst ` + nsS + `><si><t>Item</t></si><si><r><t>Pri</t></r><r><t>ce</t></r><rPh><t>x</t></rPh></si><si><t>Widget</t></si></sst>`,
-		"xl/styles.xml": `<?xml version="1.0"?><styleSheet ` + nsS + `><numFmts><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00 &quot;days&quot;"/></numFmts>
-			<cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/></cellXfs></styleSheet>`,
+		"xl/styles.xml": `<?xml version="1.0"?><styleSheet ` + nsS + `><numFmts><numFmt numFmtId="164" formatCode="yyyy\-mm\-dd"/><numFmt numFmtId="165" formatCode="#,##0.00 &quot;days&quot;"/><numFmt numFmtId="166" formatCode="&quot;$&quot;#,##0.00"/></numFmts>
+			<cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="164"/><xf numFmtId="165"/><xf numFmtId="9"/><xf numFmtId="166"/></cellXfs></styleSheet>`,
 		"xl/worksheets/sheet1.xml": `<?xml version="1.0"?><worksheet ` + nsS + `><sheetData>
 			<row r="2"><c r="B2" t="s"><v>0</v></c><c r="C2" t="s"><v>1</v></c><c r="D2" t="inlineStr"><is><t>When</t></is></c><c r="E2" t="inlineStr"><is><t>Span</t></is></c></row>
 			<row r="3"><c r="B3" t="s"><v>2</v></c><c r="C3"><v>0.30000000000000004</v></c><c r="D3" s="1"><v>45292</v></c><c r="E3" s="3"><v>3</v></c></row>
 			<row r="5"><c r="B5" t="b"><v>1</v></c><c r="C5"><f>SUM(C3:C4)</f></c><c r="D5" s="2"><v>45292.5</v></c><c r="E5"><f>E3*2</f><v>6</v></c></row>
+			<row r="6"><c r="B6" t="inlineStr"><is><t>Margin</t></is></c><c r="C6" s="4"><v>0.1234</v></c><c r="D6" s="5"><v>1234.5</v></c><c r="E6" s="5"><v>-0.333333333333333</v></c></row>
 		</sheetData></worksheet>`,
 		"xl/worksheets/sheet2.xml": `<?xml version="1.0"?><worksheet ` + nsS + `><sheetData/></worksheet>`,
 	})
@@ -251,6 +287,7 @@ func TestXLSX(t *testing.T) {
 | --- | --- | --- | --- |
 | Widget | 0.3 | 2024-01-01 | 3 |
 | TRUE | =SUM(C3:C4) | 2024-01-01 12:00:00 | 6 |
+| Margin | 12.34% | $1234.5 | -$0.333333333333333 |
 
 ## Empty
 `)

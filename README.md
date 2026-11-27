@@ -11,7 +11,7 @@ Python, usable as a CLI, an MCP server, or a Go library.
 | PowerPoint (.pptx) | slides in order, titles, text in reading order, tables, charts as data tables, image alt text, speaker notes |
 | Word 97-2003 (.doc) | headings, bold/italic, links, numbered and nested lists, tables, footnotes, endnotes and comments; text boxes; embedded documents and sheets converted in place |
 | PowerPoint 97-2003 (.ppt) | slides in order, titles, text in reading order, speaker notes; embedded documents and sheets converted in place |
-| Excel (.xlsx, .xls) | one table per sheet, shared strings, dates, booleans, formulas' values |
+| Excel (.xlsx, .xls) | one table per sheet, shared strings, dates, percentages and currencies (on full-precision values), booleans, formulas' values |
 | Outlook (.msg) | sender, recipients, date, subject, body (plain, or HTML as Markdown), attachments converted in turn |
 | EPUB | metadata, then chapters in spine order |
 | HTML | via html-to-markdown, with tables, charset detection, and embedded images elided; MediaWiki articles, YouTube watch pages and Bing results reduced to their content |

@@ -35,7 +35,7 @@ func convertXLSX(ctx context.Context, in Input) (Result, error) {
 				return Result{}, err
 			}
 		case "styles":
-			if x.dateStyles, err = dateStyles(p, r.target); err != nil {
+			if x.styles, err = cellStyles(p, r.target); err != nil {
 				return Result{}, err
 			}
 		}
@@ -65,9 +65,9 @@ func convertXLSX(ctx context.Context, in Input) (Result, error) {
 func isTrue(s string) bool { return s == "1" || s == "true" }
 
 type xlsx struct {
-	strings    []string
-	dateStyles map[int]bool // cellXfs index -> formats a date or time
-	date1904   bool
+	strings  []string
+	styles   map[int]numFmt // cellXfs index -> its number format
+	date1904 bool
 }
 
 func (x *xlsx) sheet(data *node) string {
@@ -172,10 +172,8 @@ func (x *xlsx) value(c *node) string {
 	if err != nil {
 		return v
 	}
-	if s, err := strconv.Atoi(c.attr("s")); err == nil && x.dateStyles[s] {
-		return x.date(f)
-	}
-	return number(f)
+	s, _ := strconv.Atoi(c.attr("s"))
+	return x.styles[s].format(f, x.date1904)
 }
 
 // number prints a cell's value as Excel shows it by default: at most 15
@@ -184,8 +182,6 @@ func number(f float64) string {
 	r, _ := strconv.ParseFloat(strconv.FormatFloat(f, 'g', 15, 64), 64)
 	return strconv.FormatFloat(r, 'f', -1, 64)
 }
-
-func (x *xlsx) date(serial float64) string { return excelDate(serial, x.date1904) }
 
 // excelDate renders a date serial number: days since 1899-12-30, or since
 // 1904-01-01 in workbooks that use the 1904 date system.
@@ -268,29 +264,30 @@ func isDateFormat(code string) bool {
 	return strings.ContainsAny(code, "dmyhs") && !strings.Contains(code, "general")
 }
 
-func dateStyles(p *pkg, part string) (map[int]bool, error) {
+// cellStyles reads each cell style's number format.
+func cellStyles(p *pkg, part string) (map[int]numFmt, error) {
 	root, err := p.xml(part)
 	if err != nil || root == nil {
 		return nil, err
 	}
 	sheet := root.child("styleSheet")
-	custom := map[int]bool{}
+	custom := map[int]numFmt{}
 	for _, f := range sheet.child("numFmts").kids() {
 		if id, err := strconv.Atoi(f.attr("numFmtId")); err == nil {
-			custom[id] = isDateFormat(f.attr("formatCode"))
+			custom[id] = parseNumFmt(f.attr("formatCode"))
 		}
 	}
-	out := map[int]bool{}
+	out := map[int]numFmt{}
 	i := 0
 	for _, xf := range sheet.child("cellXfs").kids() {
 		if xf.name != "xf" {
 			continue
 		}
 		id, _ := strconv.Atoi(xf.attr("numFmtId"))
-		if isDate, ok := custom[id]; ok {
-			out[i] = isDate
+		if nf, ok := custom[id]; ok {
+			out[i] = nf
 		} else {
-			out[i] = builtinDateFormats[id]
+			out[i] = builtinNumFmt(id)
 		}
 		i++
 	}

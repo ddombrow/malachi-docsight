@@ -46,12 +46,12 @@ type biffRecord struct {
 // xls reads a legacy Excel workbook (BIFF8, Excel 97-2003; BIFF5 strings
 // are read as the workbook's code page).
 type xls struct {
-	biff5      bool
-	codepage   int
-	date1904   bool
-	strings    []string
-	xfFormats  []int        // XF index -> number format id
-	dateFormat map[int]bool // custom number format id -> is a date
+	biff5     bool
+	codepage  int
+	date1904  bool
+	strings   []string
+	xfFormats []int          // XF index -> number format id
+	formats   map[int]numFmt // number format id -> the format, if the file defines it
 }
 
 func convertXLS(ctx context.Context, in Input) (Result, error) {
@@ -77,7 +77,7 @@ func xlsFromStorage(ctx context.Context, root *cfb.Entry) (Result, error) {
 		return Result{}, err
 	}
 	recs := readBIFF(data)
-	x := &xls{dateFormat: map[int]bool{}}
+	x := &xls{formats: map[int]numFmt{}}
 	type sheet struct {
 		name   string
 		offset int
@@ -106,7 +106,7 @@ func xlsFromStorage(ctx context.Context, root *cfb.Entry) (Result, error) {
 		case recFormat:
 			if len(d) >= 4 {
 				code, _ := x.longString(d[2:])
-				x.dateFormat[int(binary.LittleEndian.Uint16(d))] = isDateFormat(code)
+				x.formats[int(binary.LittleEndian.Uint16(d))] = parseNumFmt(code)
 			}
 		case recSST:
 			x.strings = x.sst(r)
@@ -234,20 +234,18 @@ func (x *xls) sheet(recs []biffRecord) string {
 	return g.table()
 }
 
-// number formats a cell's number as Excel shows it: as a date when its
-// format is one, else to 15 significant digits.
+// number shows a cell's number in its format: a date, a percentage, an
+// amount, or else to 15 significant digits.
 func (x *xls) number(f float64, xf int) string {
-	if xf < len(x.xfFormats) {
-		id := x.xfFormats[xf]
-		isDate, custom := x.dateFormat[id]
-		if !custom {
-			isDate = builtinDateFormats[id]
-		}
-		if isDate {
-			return excelDate(f, x.date1904)
-		}
+	if xf < 0 || xf >= len(x.xfFormats) {
+		return number(f)
 	}
-	return number(f)
+	id := x.xfFormats[xf]
+	nf, ok := x.formats[id]
+	if !ok {
+		nf = builtinNumFmt(id)
+	}
+	return nf.format(f, x.date1904)
 }
 
 // rk decodes an RK number: a 30-bit integer or the top of a double,
