@@ -121,9 +121,13 @@ func xlsFromStorage(ctx context.Context, root *cfb.Entry) (Result, error) {
 		}
 	}
 	var blocks []string
-	for _, sh := range sheets {
+	for i, sh := range sheets {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
+		}
+		if note, full := workbookFull(blocks, len(sheets)-i); full {
+			blocks = append(blocks, note)
+			break
 		}
 		if sh.offset < 0 || sh.offset >= len(data) {
 			continue

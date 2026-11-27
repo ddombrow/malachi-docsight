@@ -41,9 +41,14 @@ func convertXLSX(ctx context.Context, in Input) (Result, error) {
 		}
 	}
 	var blocks []string
-	for _, sh := range wb.all("sheet") {
+	sheets := wb.all("sheet")
+	for i, sh := range sheets {
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
+		}
+		if note, full := workbookFull(blocks, len(sheets)-i); full {
+			blocks = append(blocks, note)
+			break
 		}
 		r, ok := rels[sh.rid()]
 		if !ok {

@@ -1,8 +1,14 @@
 package convert
 
 import (
+	"fmt"
 	"strings"
 )
+
+// maxMarkdown bounds the Markdown one table, or one workbook, may produce. A
+// spreadsheet's cells can all share one long string, so a small file can
+// ask for gigabytes; past this, rows and sheets are left out, with a note.
+var maxMarkdown = 64 << 20 // a variable so tests can lower it
 
 // mdTable renders rows as a GitHub-flavored Markdown table whose first row is
 // the header. Short rows are padded so every row has as many cells as the
@@ -36,10 +42,27 @@ func mdTable(rows [][]string) string {
 		b.WriteString(" --- |")
 	}
 	b.WriteString("\n")
-	for _, r := range rows[1:] {
+	for i, r := range rows[1:] {
+		if b.Len() > maxMarkdown {
+			fmt.Fprintf(&b, "\n[%d more rows not shown: the table is over %d MB.]\n", len(rows)-1-i, maxMarkdown>>20)
+			break
+		}
 		line(r)
 	}
 	return b.String()
+}
+
+// workbookFull reports whether a workbook's sheets so far have reached
+// maxMarkdown, and if so returns the note to end it with.
+func workbookFull(blocks []string, left int) (string, bool) {
+	n := 0
+	for _, b := range blocks {
+		n += len(b)
+	}
+	if n <= maxMarkdown {
+		return "", false
+	}
+	return fmt.Sprintf("[%d more sheets not shown: the workbook is over %d MB.]", left, maxMarkdown>>20), true
 }
 
 // cell makes text safe inside one table cell: pipes escaped and line breaks

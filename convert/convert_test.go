@@ -263,6 +263,37 @@ func TestNumFmt(t *testing.T) {
 	}
 }
 
+// Cells can all name one long shared string, so a small workbook can ask
+// for gigabytes of Markdown (POI's poc-shared-strings.xlsx). Tables and
+// workbooks stop at maxMarkdown, saying what they leave out.
+func TestSharedStringBomb(t *testing.T) {
+	defer func(n int) { maxMarkdown = n }(maxMarkdown)
+	maxMarkdown = 1 << 20
+	long := strings.Repeat("x", 100<<10) // 100 KB, named by 30 cells: 3 MB
+	var rows strings.Builder
+	for r := 1; r <= 30; r++ {
+		fmt.Fprintf(&rows, `<row r="%d"><c r="A%d" t="s"><v>0</v></c></row>`, r, r)
+	}
+	sheet := `<?xml version="1.0"?><worksheet ` + nsS + `><sheetData>` + rows.String() + `</sheetData></worksheet>`
+	data := zipOf(t, map[string]string{
+		"_rels/.rels":     rels(relEntry("rId1", "officeDocument", "xl/workbook.xml")),
+		"xl/workbook.xml": `<?xml version="1.0"?><workbook ` + nsS + `><sheets><sheet name="A" sheetId="1" r:id="r1"/><sheet name="B" sheetId="2" r:id="r2"/><sheet name="C" sheetId="3" r:id="r3"/></sheets></workbook>`,
+		"xl/_rels/workbook.xml.rels": rels(relEntry("r1", "worksheet", "worksheets/sheet1.xml"), relEntry("r2", "worksheet", "worksheets/sheet1.xml"),
+			relEntry("r3", "worksheet", "worksheets/sheet1.xml"), relEntry("r4", "sharedStrings", "sharedStrings.xml")),
+		"xl/sharedStrings.xml":     `<?xml version="1.0"?><sst ` + nsS + `><si><t>` + long + `</t></si></sst>`,
+		"xl/worksheets/sheet1.xml": sheet,
+	})
+	md := conv(t, "bomb.xlsx", data).Markdown
+	if len(md) > 2*maxMarkdown+len(long)*2 {
+		t.Errorf("%d bytes of Markdown, past the %d-byte bound", len(md), maxMarkdown)
+	}
+	for _, want := range []string{"more rows not shown: the table is over", "[2 more sheets not shown: the workbook is over"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}
+
 func TestXLSX(t *testing.T) {
 	data := zipOf(t, map[string]string{
 		"_rels/.rels":                rels(relEntry("rId1", "officeDocument", "xl/workbook.xml")),
