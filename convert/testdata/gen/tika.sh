@@ -38,7 +38,23 @@ cat >"$work/config.xml" <<'XML'
   </parsers>
 </properties>
 XML
-java -jar "$jar" --config="$work/config.xml" -t -i "$work/in" -o "$work/out" >"$work/tika.log" 2>&1 || true
+# Tika's batch mode can stop early when its worker crashes (on CI's runners
+# it has stopped after a third of the files), so it runs on two threads
+# with room to restart, and again on whatever got no text, up to 3 times.
+: >"$work/tika.log"
+cp -R "$work/in" "$work/todo"
+for pass in 1 2 3; do
+	java -jar "$jar" --config="$work/config.xml" -t -numConsumers 2 -maxRestarts 100 -JXmx2g \
+		-i "$work/todo" -o "$work/out" >>"$work/tika.log" 2>&1 || true
+	for f in "$work/todo"/*; do
+		if [ -f "$work/out/$(basename "$f").txt" ]; then rm "$f"; fi
+	done
+	left=$(ls "$work/todo" | wc -l)
+	if [ "$left" -eq 0 ]; then break; fi
+	if [ "$pass" -lt 3 ]; then
+		echo "tika.sh: pass $pass left $left files without text; trying them again" >&2
+	fi
+done
 total=0 missing=0
 for f in "$work/in"/*; do
 	name=$(basename "$f")
